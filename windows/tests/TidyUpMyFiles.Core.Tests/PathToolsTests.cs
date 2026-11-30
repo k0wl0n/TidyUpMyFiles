@@ -117,6 +117,15 @@ public sealed class PathToolsTests : SandboxTest
         return process?.ExitCode == 0 && Directory.Exists(link);
     }
 
+    [Theory]
+    [InlineData(@"C:\a\b", @"\\?\C:\a\b")]
+    [InlineData(@"C:\a\..\b\", @"\\?\C:\b\")]
+    [InlineData(@"\\server\share\x", @"\\?\UNC\server\share\x")]
+    [InlineData(@"\\?\C:\a", @"\\?\C:\a")]
+    [InlineData(@"\\?\UNC\server\share\x", @"\\?\UNC\server\share\x")]
+    public void ExtendedLength_AddsThePrefixRawWindowsCallsNeedForLongPaths(string path, string expected) =>
+        Assert.Equal(expected, PathTools.ExtendedLength(path));
+
     protected override void Dispose(bool disposing)
     {
         if (disposing)

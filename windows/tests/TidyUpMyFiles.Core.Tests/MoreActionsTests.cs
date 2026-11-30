@@ -672,4 +672,55 @@ public sealed class MoreActionsTests : SandboxTest
             Directory.Delete(junction);
         }
     }
+
+    [Fact]
+    public void Alias_FolderTakesTheNameAfterResolve_IsLeftAlone()
+    {
+        var file = MakeFile("plan.pdf");
+        var folder = Path.Combine(Root, "Shortcuts");
+
+        var outcome = RunWhileSomeoneTakesTheTarget(Rule("Alias", new RuleAction.MakeAlias(folder)), file,
+            target => MakeFile("theirs.txt", target, "theirs"));
+
+        AssertLeftAlone(outcome);
+        Assert.Equal("theirs", Read(Path.Combine(folder, "plan.pdf alias.lnk", "theirs.txt")));
+    }
+
+    // Steps that create folders keep working past the old 260-character limit.
+
+    private string LongFolder()
+    {
+        var destination = Root;
+        while (destination.Length <= 450)
+        {
+            destination = Path.Combine(destination, new string('d', 40));
+        }
+
+        return destination;
+    }
+
+    [Fact]
+    public void CopyFolder_IntoALongPath_IsDone()
+    {
+        var folder = Path.Combine(Inbox, "Project");
+        MakeFile("a.txt", Path.Combine(folder, "sub"), "a");
+        var destination = LongFolder();
+
+        var outcome = Run(Rule("Backup", new RuleAction.Copy(destination, CreateFolders: true, ConflictPolicy.Rename)), folder);
+
+        Assert.Equal(ActivityStatus.Done, Assert.Single(outcome.Records).Status);
+        Assert.Equal("a", Read(Path.Combine(destination, "Project", "sub", "a.txt")));
+    }
+
+    [Fact]
+    public void Extract_IntoALongPath_IsDone()
+    {
+        var zip = MakeZip(Path.Combine(Inbox, "Pack.zip"), ("sub/a.txt", "a"));
+        var destination = LongFolder();
+
+        var outcome = Run(Rule("Unzip", new RuleAction.Extract(destination, ConflictPolicy.Rename)), zip);
+
+        Assert.Equal(ActivityStatus.Done, Assert.Single(outcome.Records).Status);
+        Assert.Equal("a", Read(Path.Combine(destination, "Pack", "sub", "a.txt")));
+    }
 }

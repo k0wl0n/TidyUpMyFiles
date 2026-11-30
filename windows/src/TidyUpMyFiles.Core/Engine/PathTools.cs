@@ -162,6 +162,21 @@ public static class PathTools
         return normalized;
     }
 
+    /// <summary>
+    /// The full path with the <c>\\?\</c> (or <c>\\?\UNC\</c>) prefix. Raw Windows calls need it for paths over 260
+    /// characters, because the apps don't declare themselves long-path aware.
+    /// </summary>
+    internal static string ExtendedLength(string path)
+    {
+        if (path.StartsWith(@"\\?\", StringComparison.Ordinal))
+        {
+            return path;
+        }
+
+        var full = Path.GetFullPath(StripDevicePrefix(path));
+        return full.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + full[2..] : @"\\?\" + full;
+    }
+
     internal static bool HasDevicePrefix(string strippedPath) =>
         strippedPath.StartsWith(@"\\?\", StringComparison.Ordinal)
         || strippedPath.StartsWith(@"\\.\", StringComparison.Ordinal)

@@ -21,11 +21,13 @@ public static class ShellLinks
     internal static void Create(string linkPath, string targetPath, Action created)
     {
         // The name is claimed with a create-new call first, because saving the shortcut would replace an existing file.
+        // A folder at the name makes Windows answer "access denied" rather than "already exists".
         try
         {
             new FileStream(linkPath, FileMode.CreateNew, FileAccess.Write, FileShare.None).Dispose();
         }
-        catch (IOException exception) when (NewItems.IsAlreadyThere(exception) || Directory.Exists(linkPath))
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+            && (NewItems.IsAlreadyThere(exception) || Directory.Exists(linkPath)))
         {
             throw new TargetTakenException(linkPath);
         }

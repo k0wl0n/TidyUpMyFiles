@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using TidyUpMyFiles.Core.Engine;
 using TidyUpMyFiles.Core.Execution;
 
 namespace TidyUpMyFiles.Core.Platform;
@@ -13,7 +14,7 @@ internal static class NewItems
     /// <exception cref="TargetTakenException">Something is already at <paramref name="path"/>.</exception>
     public static void CreateFolder(string path)
     {
-        if (NativeMethods.CreateDirectoryW(path, IntPtr.Zero))
+        if (NativeMethods.CreateDirectoryW(PathTools.ExtendedLength(path), IntPtr.Zero))
         {
             return;
         }

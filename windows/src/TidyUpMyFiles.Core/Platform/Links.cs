@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
+using TidyUpMyFiles.Core.Engine;
 
 namespace TidyUpMyFiles.Core.Platform;
 
@@ -44,14 +45,14 @@ internal static class Links
     public static void CreateJunction(string linkPath, string target, Action<SafeFileHandle, byte[]>? setReparsePoint = null)
     {
         // CreateDirectoryW fails if anything is already there, so the folder below is certainly the one made here.
-        if (!NativeMethods.CreateDirectoryW(linkPath, IntPtr.Zero))
+        if (!NativeMethods.CreateDirectoryW(PathTools.ExtendedLength(linkPath), IntPtr.Zero))
         {
             throw new IOException($"Couldn't make the link {linkPath}", new Win32Exception(Marshal.GetLastWin32Error()));
         }
 
         try
         {
-            using var handle = NativeMethods.CreateFileW(linkPath, GenericWrite, 0, IntPtr.Zero, OpenExisting,
+            using var handle = NativeMethods.CreateFileW(PathTools.ExtendedLength(linkPath), GenericWrite, 0, IntPtr.Zero, OpenExisting,
                 BackupSemantics | OpenReparsePoint, IntPtr.Zero);
             if (handle.IsInvalid)
             {

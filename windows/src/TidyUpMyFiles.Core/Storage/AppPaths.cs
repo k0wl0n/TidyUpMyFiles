@@ -1,5 +1,7 @@
 using TidyUpMyFiles.Core.Engine;
 using TidyUpMyFiles.Core.Execution;
+using TidyUpMyFiles.Core.Platform;
+using TidyUpMyFiles.Core.Trash;
 
 namespace TidyUpMyFiles.Core.Storage;
 
@@ -27,6 +29,10 @@ public static class AppPaths
     /// <summary>The Recycle Bin, or a <c>.Trash</c> folder inside the demo home.</summary>
     public static ITrashProvider DefaultTrash() =>
         PathTools.IsDemoHome ? new FolderTrash(Path.Combine(PathTools.HomeDirectory, ".Trash")) : new SystemTrash();
+
+    /// <summary>What Smart Trash empties: the Recycle Bin, or the demo home's <c>.Trash</c> folder.</summary>
+    public static ITrashListing DefaultTrashListing() =>
+        PathTools.IsDemoHome ? new FolderTrashListing(Path.Combine(PathTools.HomeDirectory, ".Trash")) : new RecycleBinListing();
 
     public static string RulesFile => Path.Combine(SupportDirectory, "rules.yaml");
 

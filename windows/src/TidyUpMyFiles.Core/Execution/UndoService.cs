@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using TidyUpMyFiles.Core.Engine;
 using TidyUpMyFiles.Core.Model;
 using TidyUpMyFiles.Core.Platform;
@@ -21,7 +20,7 @@ public sealed class UndoException(string message) : Exception(message)
 /// Recycle Bin, tags and colours are restored. Never overwrites: a taken name gets a number. Both the place an item
 /// is taken from and the place it goes back to pass the <see cref="SafetyGuard"/>.
 /// </summary>
-public sealed partial class UndoService(ActivityStore store, ITrashProvider trash, SafetyGuard? guardrail = null)
+public sealed class UndoService(ActivityStore store, ITrashProvider trash, SafetyGuard? guardrail = null)
 {
     private const int MaxCounter = 10_000;
 
@@ -97,46 +96,7 @@ public sealed partial class UndoService(ActivityStore store, ITrashProvider tras
     /// or null when the path is not exactly such an item (no <c>/</c>, no <c>..</c>, nothing Windows would rewrite).
     /// </summary>
     public static string? RecycleBinIndexFile(string recycledPath) =>
-        ExactRecycleBinPath(recycledPath, RecycleBinItem()) is { } item ? IndexFileOf(item) : null;
-
-    [GeneratedRegex(@"^[A-Za-z]:\\\$Recycle\.Bin\\S-1-[0-9-]+\\\$R[^\\/:*?""<>|]+$", RegexOptions.IgnoreCase)]
-    private static partial Regex RecycleBinItem();
-
-    [GeneratedRegex(@"^[A-Za-z]:\\\$Recycle\.Bin\\S-1-[0-9-]+\\\$I[^\\/:*?""<>|]+$", RegexOptions.IgnoreCase)]
-    private static partial Regex RecycleBinIndex();
-
-    [GeneratedRegex(@"^[A-Za-z]:\\\$Recycle\.Bin\\S-1-[0-9-]+$", RegexOptions.IgnoreCase)]
-    private static partial Regex RecycleBinFolder();
-
-    /// <summary>The path (without a <c>\\?\</c> prefix) when it is already in Windows' own full form and matches; otherwise null.</summary>
-    private static string? ExactRecycleBinPath(string path, Regex pattern)
-    {
-        if (path.Contains('/', StringComparison.Ordinal))
-        {
-            return null;
-        }
-
-        var stripped = PathTools.StripDevicePrefix(path);
-        if (PathTools.HasDevicePrefix(stripped) || stripped.Split('\\').Any(segment => segment is "." or ".."))
-        {
-            return null;
-        }
-
-        string full;
-        try
-        {
-            full = Path.GetFullPath(stripped);
-        }
-        catch (Exception error) when (error is ArgumentException or NotSupportedException or PathTooLongException)
-        {
-            return null;
-        }
-
-        return string.Equals(full, stripped, StringComparison.OrdinalIgnoreCase) && pattern.IsMatch(stripped) ? stripped : null;
-    }
-
-    private static string IndexFileOf(string item) =>
-        Path.Combine(Path.GetDirectoryName(item)!, "$I" + Path.GetFileName(item)[2..]);
+        RecycleBinPaths.ExactItem(recycledPath) is { } item ? RecycleBinPaths.IndexFileOf(item) : null;
 
     /// <returns>The numbered path it was restored as, or null when it got its old name back.</returns>
     private string? MoveBack(ActivityRecord record, UndoInfo info)
@@ -227,26 +187,9 @@ public sealed partial class UndoService(ActivityStore store, ITrashProvider tras
             return (path, false);
         }
 
-        var refusal = new UndoException($"{path} is not an item in the Recycle Bin, so it was left where it is");
-        if (ExactRecycleBinPath(path, RecycleBinItem()) is not { } item)
+        if (RecycleBinPaths.ValidatedItem(path) is not { } canonical)
         {
-            throw refusal;
-        }
-
-        string canonicalFolder;
-        try
-        {
-            canonicalFolder = PathTools.Canonical(Path.GetDirectoryName(item)!);
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
-        {
-            throw refusal;
-        }
-
-        var canonical = Path.Combine(canonicalFolder, Path.GetFileName(item));
-        if (!RecycleBinFolder().IsMatch(canonicalFolder) || ExactRecycleBinPath(canonical, RecycleBinItem()) is null)
-        {
-            throw refusal;
+            throw new UndoException($"{path} is not an item in the Recycle Bin, so it was left where it is");
         }
 
         guardrail.CheckRecycleBinItem(canonical);
@@ -258,8 +201,8 @@ public sealed partial class UndoService(ActivityStore store, ITrashProvider tras
     {
         // The $I file is Windows' record of an item that is no longer in the bin; left behind it shows as a ghost entry.
         // It is not the person's data, so it is the one file removed here (only after the $R item was moved out).
-        var index = IndexFileOf(restoredFrom);
-        if (ExactRecycleBinPath(index, RecycleBinIndex()) is not null && File.Exists(index) && !Exists(restoredFrom))
+        var index = RecycleBinPaths.IndexFileOf(restoredFrom);
+        if (RecycleBinPaths.ExactIndex(index) is not null && File.Exists(index) && !Exists(restoredFrom))
         {
             File.Delete(index);
         }

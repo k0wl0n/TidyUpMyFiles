@@ -92,6 +92,6 @@ public sealed class TokenRenderer(DateTimeOffset now, TimeZoneInfo timeZone)
         _ => null,
     };
 
-    private string Formatted(DateTimeOffset date, string format) =>
+    private string? Formatted(DateTimeOffset date, string format) =>
         DatePattern.Format(TimeZoneInfo.ConvertTime(date, TimeZone), format);
 }

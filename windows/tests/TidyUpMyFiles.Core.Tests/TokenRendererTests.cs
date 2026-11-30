@@ -96,6 +96,8 @@ public class TokenRendererTests
     [InlineData("SSS", "fff")]
     [InlineData("HH'h'mm", "HH'h'mm")]
     [InlineData("d ''yy", @"d \'yy")]
+    [InlineData(@"'a\b'", @"'a\\b'")]
+    [InlineData(@"'x\'", @"'x\\'")]
     public void DatePattern_Translates(string unicode, string expected) =>
         Assert.Equal(expected, DatePattern.ToDotNet(unicode));
 
@@ -108,4 +110,20 @@ public class TokenRendererTests
         Assert.Equal("4", DatePattern.Format(date, "d"));
         Assert.Equal("26-03", DatePattern.Format(date, "yy-MM"));
     }
+
+    [Fact]
+    public void DatePattern_KeepsBackslashesInQuotedText()
+    {
+        var date = new DateTimeOffset(2026, 3, 4, 0, 0, 0, TimeSpan.Zero);
+        Assert.Equal(@"a\b", DatePattern.Format(date, @"'a\b'"));
+        Assert.Equal(@"x\", DatePattern.Format(date, @"'x\'"));
+    }
+
+    [Fact]
+    public void DatePattern_RejectedPatternGivesNull() =>
+        Assert.Null(DatePattern.FormatDotNet(DateTimeOffset.UnixEpoch, "%"));
+
+    [Fact]
+    public void Render_DoesNotThrowOnABackslashPattern() =>
+        Assert.Equal(@"x\", Renderer.Render(@"{date:'x\'}", Report));
 }

@@ -37,12 +37,24 @@ public static class DatePattern
         return result.ToString();
     }
 
-    /// <summary>Formats a date with a Unicode pattern; English names, like the macOS formatter.</summary>
-    public static string Format(DateTimeOffset date, string unicodePattern)
+    /// <summary>
+    /// Formats a date with a Unicode pattern; English names, like the macOS formatter.
+    /// Null when .NET still rejects the pattern, so the caller can leave the token as typed.
+    /// </summary>
+    public static string? Format(DateTimeOffset date, string unicodePattern) =>
+        FormatDotNet(date, ToDotNet(unicodePattern));
+
+    internal static string? FormatDotNet(DateTimeOffset date, string format)
     {
-        var format = ToDotNet(unicodePattern);
-        // A single letter alone would be read as a standard format such as "d" (short date).
-        return date.ToString(format.Length == 1 ? "%" + format : format, CultureInfo.InvariantCulture);
+        try
+        {
+            // A single letter alone would be read as a standard format such as "d" (short date).
+            return date.ToString(format.Length == 1 ? "%" + format : format, CultureInfo.InvariantCulture);
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
     }
 
     // 'text' is kept as quoted text; '' is a literal apostrophe.
@@ -70,7 +82,8 @@ public static class DatePattern
                 result.Append('\'');
                 return index + 1;
             }
-            result.Append(pattern[index]);
+            // .NET reads a backslash inside quotes as an escape; ICU keeps it.
+            result.Append(pattern[index] == '\\' ? @"\\" : pattern[index].ToString());
             index++;
         }
         // An unclosed quote: close it so .NET accepts the pattern.

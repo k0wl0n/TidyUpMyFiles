@@ -54,6 +54,12 @@ final class TemplateTests: XCTestCase {
         XCTAssertEqual(config.folders[0].rules.map(\.name), ["Screenshots", "Mine"])
     }
 
+    func testOldInstallersAlsoCatchWindowsInstallers() throws {
+        let installers = try XCTUnwrap(Templates.all.first { $0.id == "old-installers" })
+        XCTAssertEqual(installers.rule.condition,
+                       .all([.fileExtension(["dmg", "pkg", "exe", "msi", "msix"]), .ageDays(NumberMatch(greaterThan: 7))]))
+    }
+
     func testTemplateIDSurvivesYAML() throws {
         var config = RulesConfig()
         Templates.install(screenshots, into: &config)

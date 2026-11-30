@@ -7,6 +7,8 @@ Each release's notes on [GitHub Releases](../../releases) are generated from the
 
 ### Changed
 
+- The ready-made "Old installers" rule now also catches `.exe`, `.msi` and `.msix` files, so the Mac and
+  Windows apps offer the same rule. The "Screenshots" rule already matches Windows' `Screenshot …` names.
 - `.exe`, `.msi`, `.msix`, `.appx` and `.appinstaller` files now count as installers, so a rules file shared
   with Windows sorts them the same way.
 - New look in plain macOS grays that follows the system's light or dark mode, with colour only for

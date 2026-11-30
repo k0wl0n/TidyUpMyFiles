@@ -154,7 +154,7 @@ The pictures come from a demo setup with sample files, so they show made-up name
 $ tidyup templates
 [✓] duplicates      Exact copies of a file already in Downloads → Trash (the earliest copy stays)
 [✓] screenshots     Screenshots in ~/Desktop (where your Mac saves them) → ~/Pictures/Screenshots/year-month
-[✓] old-installers  .dmg and .pkg in Downloads older than 7 days → Trash
+[✓] old-installers  .dmg, .pkg, .exe, .msi and .msix in Downloads older than 7 days → Trash
 [✓] images          Images in Downloads → ~/Pictures/Downloads
 [✓] pdf             PDFs in Downloads → ~/Documents/PDF
 [✓] documents       Word & text files in Downloads → ~/Documents/Docs

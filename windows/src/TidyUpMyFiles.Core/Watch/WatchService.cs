@@ -2,7 +2,10 @@ using TidyUpMyFiles.Core.Execution;
 
 namespace TidyUpMyFiles.Core.Watch;
 
-/// <summary>Runs the watcher for every enabled folder and re-checks folders periodically for age-based rules.</summary>
+/// <summary>
+/// Runs the watcher for every enabled folder and re-checks folders periodically for age-based rules.
+/// <paramref name="onChange"/> is called with no lock held, but on a background thread: it must not block for long.
+/// </summary>
 public sealed class WatchService(Organizer organizer, Action<ProcessResult> onChange) : IDisposable
 {
     private readonly object gate = new();
@@ -14,6 +17,12 @@ public sealed class WatchService(Organizer organizer, Action<ProcessResult> onCh
 
     /// <summary>Replaces the interval taken from the settings (for tests).</summary>
     internal TimeSpan? RescanIntervalOverride { get; set; }
+
+    private const double DefaultRescanMinutes = 15;
+
+    /// <summary>The settings value as a safe timer period: 1 minute to 1 day, and the default for NaN or infinity.</summary>
+    internal static TimeSpan RescanInterval(double minutes) =>
+        TimeSpan.FromMinutes(double.IsFinite(minutes) ? Math.Clamp(minutes, 1, 1440) : DefaultRescanMinutes);
 
     public bool IsRunning
     {
@@ -44,11 +53,11 @@ public sealed class WatchService(Organizer organizer, Action<ProcessResult> onCh
         }
 
         var newWatcher = new FolderWatcher(roots, TimeSpan.FromMilliseconds(200), TimeSpan.FromSeconds(settings.StableSeconds), Process);
-        var interval = RescanIntervalOverride ?? TimeSpan.FromMinutes(Math.Max(1, settings.RescanMinutes));
+        var interval = RescanIntervalOverride ?? RescanInterval(settings.RescanMinutes);
         lock (gate)
         {
             watcher = newWatcher;
-            rescanTimer = new Timer(_ => RescanAll(), null, interval, interval);
+            rescanTimer = new Timer(_ => RescanOnTimer(), null, interval, interval);
         }
 
         newWatcher.Start();
@@ -91,20 +100,36 @@ public sealed class WatchService(Organizer organizer, Action<ProcessResult> onCh
             return [];
         }
 
+        List<ProcessResult> results = [];
         lock (processGate)
         {
-            return [.. organizer.Config.Folders.Where(folder => folder.Enabled).Select(folder =>
+            foreach (var folder in organizer.Config.Folders.Where(folder => folder.Enabled))
             {
                 var result = organizer.RunNow(folder, "scheduled");
                 Ignore(result.ProducedPaths);
-                onChange(result);
-                return result;
-            })];
+                results.Add(result);
+            }
+        }
+
+        results.ForEach(Report);
+        return results;
+    }
+
+    private void RescanOnTimer()
+    {
+        try
+        {
+            RescanAll();
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            // A failing scan or handler must not end the app; the next tick tries again.
         }
     }
 
     private void Process(IReadOnlyDictionary<string, IReadOnlyList<string>> ready)
     {
+        List<ProcessResult> results = [];
         lock (processGate)
         {
             foreach (var (root, items) in ready)
@@ -116,8 +141,13 @@ public sealed class WatchService(Organizer organizer, Action<ProcessResult> onCh
 
                 var result = organizer.Process(items, folder, "watch");
                 Ignore(result.ProducedPaths);
-                onChange(result);
+                results.Add(result);
             }
         }
+
+        results.ForEach(Report);
     }
+
+    /// <summary>Never called while a lock is held, so a handler may stop or restart the service.</summary>
+    private void Report(ProcessResult result) => onChange(result);
 }

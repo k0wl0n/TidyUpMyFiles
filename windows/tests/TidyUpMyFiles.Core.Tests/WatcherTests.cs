@@ -353,6 +353,143 @@ public sealed class WatcherTests : SandboxTest
         Assert.True(Exists(Path.Combine(Root, "Out", "a.txt")));
     }
 
+    [Fact]
+    public void Watcher_SurvivesSymlinkLoop()
+    {
+        var collected = new Collected();
+        using var watcher = new FolderWatcher([new WatchRoot(Inbox, false)], TimeSpan.FromMilliseconds(50),
+            TimeSpan.FromSeconds(0.2), collected.Add);
+        watcher.Start();
+        var first = Path.Combine(Inbox, "loop-a");
+        var second = Path.Combine(Inbox, "loop-b");
+        try
+        {
+            File.CreateSymbolicLink(first, second);
+            File.CreateSymbolicLink(second, first);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Assert.Fail("This machine must be able to create symbolic links (enable Developer Mode): " + error.Message);
+        }
+
+        Pause(0.5);
+        var normal = MakeFile("normal.txt");
+
+        Assert.True(WaitUntil(() => collected.Contains(normal)));
+    }
+
+    [Fact]
+    public void RescanTimer_SurvivesAThrowingOnChange()
+    {
+        var (organizer, _) = MakeOrganizer(MoveEverythingTo(Path.Combine(Root, "Out")));
+        var service = new WatchService(organizer, _ => throw new InvalidOperationException("handler failed"))
+        {
+            RescanIntervalOverride = TimeSpan.FromMilliseconds(150),
+        };
+        cleanup.Add(new Disposer(service.Stop));
+        MakeFile("first.txt");
+        service.Restart();
+        Assert.True(WaitUntil(() => Exists(Path.Combine(Root, "Out", "first.txt"))));
+
+        MakeFile("second.txt");
+
+        Assert.True(WaitUntil(() => Exists(Path.Combine(Root, "Out", "second.txt"))), "the timer keeps running after a failure");
+    }
+
+    [Theory]
+    [InlineData("stop")]
+    [InlineData("restart")]
+    public void StopOrRestart_WhileOnChangeIsBlocked_DoesNotDeadlock(string action)
+    {
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var (organizer, _) = MakeOrganizer(MoveEverythingTo(Path.Combine(Root, "Out")));
+        var service = StartService(organizer, _ =>
+        {
+            entered.Set();
+            release.Wait(TimeSpan.FromSeconds(20));
+        });
+        Pause(0.3);
+        MakeFile("busy.txt");
+        Assert.True(entered.Wait(PollTimeout), "onChange started");
+
+        var call = new Thread(() =>
+        {
+            if (action == "stop")
+            {
+                service.Stop();
+            }
+            else
+            {
+                service.Restart();
+            }
+        })
+        {
+            IsBackground = true,
+        };
+        call.Start();
+        var finished = call.Join(TimeSpan.FromSeconds(3));
+        release.Set();
+
+        Assert.True(finished, action + " must not wait for onChange");
+    }
+
+    [Fact]
+    public void OnChange_CanRestartTheServiceItself()
+    {
+        using var restarted = new ManualResetEventSlim();
+        var (organizer, _) = MakeOrganizer(MoveEverythingTo(Path.Combine(Root, "Out")));
+        WatchService? service = null;
+        service = StartService(organizer, _ =>
+        {
+            service!.Restart();
+            restarted.Set();
+        });
+        Pause(0.3);
+
+        MakeFile("again.txt");
+
+        Assert.True(restarted.Wait(PollTimeout));
+        Assert.True(service.IsRunning);
+    }
+
+    [Fact]
+    public void ProbeNeverBlocksAnotherProgram_AndPollingBacksOffForLockedFiles()
+    {
+        using var watcher = new FolderWatcher([new WatchRoot(Inbox, false)], TimeSpan.FromMilliseconds(50),
+            TimeSpan.FromSeconds(0.1), _ => { });
+        watcher.Start();
+        var file = Path.Combine(Inbox, "held.log");
+        using (var held = new FileStream(file, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.True(WaitUntil(() => watcher.BackoffMillisecondsForTests(file) is > 200), "polling backs off");
+        }
+
+        // Another program opening the file for writing while the watcher polls must never get a sharing violation.
+        File.WriteAllText(Path.Combine(Inbox, "shared.log"), "a");
+        var shared = Path.Combine(Inbox, "shared.log");
+        using var writer = new FileStream(shared, FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
+        for (var round = 0; round < 15; round++)
+        {
+            Pause(0.04);
+            using var extra = new FileStream(shared, FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+            extra.WriteByte(1);
+        }
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(-5, 1)]
+    [InlineData(1e9, 1440)]
+    [InlineData(double.NaN, 15)]
+    [InlineData(double.PositiveInfinity, 15)]
+    [InlineData(double.NegativeInfinity, 15)]
+    [InlineData(30, 30)]
+    public void RescanInterval_IsClamped(double minutes, double expectedMinutes)
+    {
+        Assert.Equal(TimeSpan.FromMinutes(expectedMinutes), WatchService.RescanInterval(minutes));
+    }
+
     protected override void Dispose(bool disposing)
     {
         if (disposing)

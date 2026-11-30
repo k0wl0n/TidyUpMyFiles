@@ -19,10 +19,11 @@ public sealed class FolderWatcher : IDisposable
     private const NotifyFilters Filters = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.Size
         | NotifyFilters.LastWrite | NotifyFilters.CreationTime;
 
-    private sealed record Pending(string Root, long Size, DateTime LastWriteUtc, long LastChangeTick);
+    private const int MaxBackoffMilliseconds = 30_000;
+
+    private sealed record Pending(string Root, long Size, DateTime LastWriteUtc, long LastChangeTick, long NextCheckTick = 0, int BackoffMilliseconds = 0);
 
     private readonly object gate = new();
-    private readonly object callbackGate = new();
     private readonly List<WatchRoot> roots;
     private readonly TimeSpan pollInterval;
     private readonly TimeSpan stable;
@@ -57,11 +58,11 @@ public sealed class FolderWatcher : IDisposable
                 watchers.Add(CreateWatcher(root));
             }
 
-            timer = new Timer(_ => Tick(), null, pollInterval, Timeout.InfiniteTimeSpan);
+            timer = new Timer(_ => Guarded(Tick), null, pollInterval, Timeout.InfiniteTimeSpan);
         }
     }
 
-    /// <summary>Stops watching and waits for a report that is still running. Safe to call more than once.</summary>
+    /// <summary>Stops watching; no new report starts afterwards (one already running may finish). Safe to call more than once.</summary>
     public void Stop()
     {
         List<FileSystemWatcher> oldWatchers;
@@ -83,11 +84,6 @@ public sealed class FolderWatcher : IDisposable
         }
 
         oldTimer?.Dispose();
-
-        // Waits for a tick that is reporting right now (re-entrant when Stop is called from the report itself).
-        lock (callbackGate)
-        {
-        }
     }
 
     public void Dispose() => Stop();
@@ -105,6 +101,30 @@ public sealed class FolderWatcher : IDisposable
         }
     }
 
+    internal int? BackoffMillisecondsForTests(string path)
+    {
+        lock (gate)
+        {
+            return pending.TryGetValue(PathTools.Canonical(path), out var item) ? item.BackoffMilliseconds : null;
+        }
+    }
+
+    /// <summary>
+    /// Watcher events, timers and thread-pool work must never throw: an unhandled exception there ends the whole app.
+    /// A path that cannot be read (for example a link loop) is simply left out.
+    /// </summary>
+    private static void Guarded(Action work)
+    {
+        try
+        {
+            work();
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            // Ignored on purpose; the next event or rescan tries again.
+        }
+    }
+
     /// <summary>Stands in for the buffer overflow Windows reports when too many events arrive at once.</summary>
     internal void RaiseErrorForTests(string root) => OnError(PathTools.Canonical(root), new InternalBufferOverflowException());
 
@@ -116,15 +136,15 @@ public sealed class FolderWatcher : IDisposable
             InternalBufferSize = BufferSize,
             NotifyFilter = Filters,
         };
-        watcher.Created += (_, args) => Received(args.FullPath);
-        watcher.Changed += (_, args) => Received(args.FullPath);
-        watcher.Deleted += (_, args) => Received(args.FullPath);
-        watcher.Renamed += (_, args) =>
+        watcher.Created += (_, args) => Guarded(() => Received(args.FullPath));
+        watcher.Changed += (_, args) => Guarded(() => Received(args.FullPath));
+        watcher.Deleted += (_, args) => Guarded(() => Received(args.FullPath));
+        watcher.Renamed += (_, args) => Guarded(() =>
         {
             Received(args.OldFullPath);
             Received(args.FullPath);
-        };
-        watcher.Error += (_, args) => OnError(root.Path, args.GetException());
+        });
+        watcher.Error += (_, args) => Guarded(() => OnError(root.Path, args.GetException()));
         watcher.EnableRaisingEvents = true;
         return watcher;
     }
@@ -133,7 +153,7 @@ public sealed class FolderWatcher : IDisposable
     private void OnError(string rootPath, Exception error)
     {
         _ = error;
-        ThreadPool.QueueUserWorkItem(_ => Rescan(rootPath));
+        ThreadPool.QueueUserWorkItem(_ => Guarded(() => Rescan(rootPath)));
     }
 
     private void Rescan(string rootPath)
@@ -149,7 +169,7 @@ public sealed class FolderWatcher : IDisposable
         {
             foreach (var path in Directory.EnumerateFileSystemEntries(root.Path, "*", options))
             {
-                Received(path);
+                Guarded(() => Received(path));
             }
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -160,16 +180,21 @@ public sealed class FolderWatcher : IDisposable
 
     private void Received(string rawPath)
     {
+        if (PartialFiles.ShouldIgnore(rawPath))
+        {
+            return;
+        }
+
+        var path = PathTools.Canonical(rawPath);
         var now = DateTime.UtcNow;
         var tick = Environment.TickCount64;
         lock (gate)
         {
-            if (!running || PartialFiles.ShouldIgnore(rawPath) || RootFor(rawPath) is not { } root)
+            if (!running || RootFor(path) is not { } root)
             {
                 return;
             }
 
-            var path = PathTools.Canonical(rawPath);
             foreach (var expired in ignoredUntil.Where(entry => entry.Value <= now).Select(entry => entry.Key).ToList())
             {
                 ignoredUntil.Remove(expired);
@@ -192,9 +217,8 @@ public sealed class FolderWatcher : IDisposable
     }
 
     /// <summary>The watched root an event belongs to, or null when it is deeper than the root allows.</summary>
-    private string? RootFor(string rawPath)
+    private string? RootFor(string path)
     {
-        var path = PathTools.Canonical(rawPath);
         foreach (var root in roots)
         {
             var prefix = root.Path.EndsWith('\\') ? root.Path : root.Path + "\\";
@@ -218,27 +242,13 @@ public sealed class FolderWatcher : IDisposable
 
     private void Tick()
     {
-        lock (callbackGate)
+        try
         {
-            try
-            {
-                if (IsRunning())
-                {
-                    CheckPending();
-                }
-            }
-            finally
-            {
-                Rearm();
-            }
+            CheckPending();
         }
-    }
-
-    private bool IsRunning()
-    {
-        lock (gate)
+        finally
         {
-            return running;
+            Rearm();
         }
     }
 
@@ -253,6 +263,14 @@ public sealed class FolderWatcher : IDisposable
         }
     }
 
+    private bool IsRunning()
+    {
+        lock (gate)
+        {
+            return running;
+        }
+    }
+
     private void CheckPending()
     {
         Dictionary<string, List<string>> ready = new(StringComparer.OrdinalIgnoreCase);
@@ -262,6 +280,11 @@ public sealed class FolderWatcher : IDisposable
         {
             foreach (var (path, item) in pending.ToList())
             {
+                if (tick < item.NextCheckTick)
+                {
+                    continue;
+                }
+
                 if (Snapshot(path) is not { } snapshot)
                 {
                     pending.Remove(path);
@@ -270,7 +293,7 @@ public sealed class FolderWatcher : IDisposable
 
                 if (snapshot.Size != item.Size || snapshot.LastWriteUtc != item.LastWriteUtc)
                 {
-                    pending[path] = item with { Size = snapshot.Size, LastWriteUtc = snapshot.LastWriteUtc, LastChangeTick = tick };
+                    pending[path] = item with { Size = snapshot.Size, LastWriteUtc = snapshot.LastWriteUtc, LastChangeTick = tick, NextCheckTick = 0, BackoffMilliseconds = 0 };
                     continue;
                 }
 
@@ -281,7 +304,11 @@ public sealed class FolderWatcher : IDisposable
 
                 if (IsLockedByAnotherProgram(path))
                 {
-                    pending[path] = item with { LastChangeTick = tick };
+                    // Wait longer each time, so a file another program keeps open is not probed forever.
+                    var backoff = item.BackoffMilliseconds == 0
+                        ? (int)pollInterval.TotalMilliseconds * 2
+                        : Math.Min(item.BackoffMilliseconds * 2, MaxBackoffMilliseconds);
+                    pending[path] = item with { BackoffMilliseconds = backoff, NextCheckTick = tick + backoff };
                     continue;
                 }
 
@@ -309,13 +336,9 @@ public sealed class FolderWatcher : IDisposable
             entry => entry.Key,
             entry => (IReadOnlyList<string>)[.. entry.Value.Order(StringComparer.Ordinal)],
             StringComparer.OrdinalIgnoreCase);
-        try
+        if (IsRunning())
         {
-            onReady(batch);
-        }
-        catch (Exception error) when (error is not OutOfMemoryException)
-        {
-            // A failing handler must not take the watcher (or the app) down; the next rescan retries.
+            Guarded(() => onReady(batch));
         }
     }
 
@@ -337,7 +360,7 @@ public sealed class FolderWatcher : IDisposable
         }
     }
 
-    /// <summary>A sharing violation means a program is still writing the file (or holds it exclusively).</summary>
+    /// <summary>Only a program that holds the file exclusively fails this. The probe allows every kind of sharing, so it never blocks another program.</summary>
     private static bool IsLockedByAnotherProgram(string path)
     {
         if (!File.Exists(path))
@@ -347,7 +370,7 @@ public sealed class FolderWatcher : IDisposable
 
         try
         {
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             return false;
         }
         catch (IOException)

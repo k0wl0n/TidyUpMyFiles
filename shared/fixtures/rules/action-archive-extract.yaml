@@ -1,0 +1,15 @@
+version: 1
+folders:
+  - path: ~/Downloads
+    rules:
+      - name: Archive and extract
+        mode: live
+        allow_overwrite: true
+        when: { kind: other }
+        do:
+          - archive: true
+          - archive: Zips
+            on_conflict: skip
+          - extract: true
+          - extract: ~/Unpacked
+            on_conflict: skip

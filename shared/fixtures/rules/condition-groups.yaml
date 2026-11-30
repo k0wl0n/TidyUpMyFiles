@@ -1,0 +1,15 @@
+version: 1
+folders:
+  - path: ~/Downloads
+    rules:
+      - name: Groups
+        when:
+          all:
+            - any:
+                - not: { kind: video }
+                - all: []
+            - not:
+                any:
+                  - extension: [tmp]
+        do:
+          - trash: true

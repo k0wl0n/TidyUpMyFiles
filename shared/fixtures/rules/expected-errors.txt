@@ -1,0 +1,8 @@
+unknown-condition.yaml	Unknown condition: colour
+two-keys-condition.yaml	Each condition needs exactly one key
+unknown-action.yaml	Each action needs exactly one of
+two-verbs-action.yaml	Each action needs exactly one of
+bad-on-conflict.yaml	Cannot initialize ConflictPolicy from invalid String value
+bad-size.yaml	Not a number: ten MB
+bad-kind.yaml	Cannot initialize FileKind from invalid String value
+bad-color.yaml	Unknown color: chartreuse

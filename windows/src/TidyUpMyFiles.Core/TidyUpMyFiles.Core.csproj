@@ -2,4 +2,7 @@
   <PropertyGroup>
     <RootNamespace>TidyUpMyFiles.Core</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="YamlDotNet" />
+  </ItemGroup>
 </Project>

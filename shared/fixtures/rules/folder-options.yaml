@@ -1,0 +1,15 @@
+version: 1
+folders:
+  - path: ~/Documents
+    enabled: false
+    subfolders: true
+    exclude: ["*.part"]
+    rules:
+      - name: Disabled and quiet
+        enabled: false
+        mode: preview
+        continue_matching: true
+        template: docs
+        when: { all: [] }
+        do: []
+  - path: ~/Empty

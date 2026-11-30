@@ -1,0 +1,7 @@
+version: 1
+folders:
+  - path: /tmp
+    rules:
+      - name: Bad
+        when: { kind: image }
+        do: [ { explode: true } ]

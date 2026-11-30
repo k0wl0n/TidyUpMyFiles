@@ -1,0 +1,38 @@
+version: 1
+folders:
+  - path: ~/Desktop
+    enabled: true
+    rules:
+      - name: Screenshots
+        enabled: true
+        mode: live
+        when:
+          all:
+            - any:
+                - name: { starts_with: "Screenshot" }
+                - name: { starts_with: "Screen Shot" }
+            - kind: image
+        do:
+          - move: "~/Pictures/Screenshots/{added.year}-{added.month}"
+            on_conflict: rename
+  - path: ~/Downloads
+    exclude: ["*.part", "Keep*"]
+    rules:
+      - name: Old installers
+        when:
+          all:
+            - extension: [dmg, pkg]
+            - age_days: { gt: 7 }
+        do:
+          - trash: true
+      - name: Invoices
+        continue_matching: true
+        when:
+          all:
+            - kind: pdf
+            - not: { name: { contains: "draft" } }
+            - source_url: { contains: "billing" }
+        do:
+          - rename: "{added:yyyy-MM-dd} {name}.{ext}"
+          - move: Invoices/{added.year}
+          - add_tags: [Finance]

@@ -1,0 +1,14 @@
+version: 1
+folders:
+  - path: ~/Downloads
+    rules:
+      - name: Tags and color
+        mode: live
+        allow_overwrite: true
+        when: { kind: other }
+        do:
+          - add_tags: [Sorted, Work]
+          - add_tags: Single
+          - remove_tags: [Inbox]
+          - set_color: green
+          - set_color: 4

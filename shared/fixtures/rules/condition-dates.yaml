@@ -1,0 +1,14 @@
+version: 1
+folders:
+  - path: ~/Downloads
+    rules:
+      - name: Dates
+        when:
+          all:
+            - created: { before: "2025-01-01" }
+            - modified: { after: "2024-01-01" }
+            - added: { older_than_days: 7, newer_than_days: 30.5 }
+            - taken: { older_than_days: 365 }
+            - last_opened: { older_than_days: 90 }
+        do:
+          - trash: true

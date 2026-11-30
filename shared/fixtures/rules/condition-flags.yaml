@@ -1,0 +1,12 @@
+version: 1
+folders:
+  - path: ~/Downloads
+    rules:
+      - name: Flags
+        when:
+          all:
+            - is_folder: false
+            - empty: true
+            - duplicate: true
+        do:
+          - trash: true

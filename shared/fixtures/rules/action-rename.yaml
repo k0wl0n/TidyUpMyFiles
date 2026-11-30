@@ -1,0 +1,11 @@
+version: 1
+folders:
+  - path: ~/Downloads
+    rules:
+      - name: Rename
+        mode: live
+        allow_overwrite: true
+        when: { kind: other }
+        do:
+          - rename: "{date:yyyy-MM-dd} {name}.{ext}"
+            on_conflict: skip

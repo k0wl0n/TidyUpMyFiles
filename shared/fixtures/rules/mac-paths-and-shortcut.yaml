@@ -1,0 +1,12 @@
+version: 1
+folders:
+  - path: /Users/x/Desktop
+    subfolders: true
+    rules:
+      - name: Resize photos
+        template: photos
+        when: { kind: image }
+        do:
+          - shortcut: Resize Images
+          - alias: /Users/x/Pictures/Links
+          - move: /Users/x/Pictures/Sorted

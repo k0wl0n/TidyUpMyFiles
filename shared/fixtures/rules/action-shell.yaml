@@ -1,0 +1,9 @@
+version: 1
+folders:
+  - path: ~/Downloads
+    rules:
+      - name: Shell
+        mode: live
+        when: { kind: other }
+        do:
+          - shell: 'echo "$TIDYUP_FILE"'

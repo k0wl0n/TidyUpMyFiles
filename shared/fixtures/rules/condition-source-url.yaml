@@ -1,0 +1,9 @@
+version: 1
+folders:
+  - path: ~/Downloads
+    rules:
+      - name: Source
+        when:
+          source_url: { contains: "github", regex: "^https://" }
+        do:
+          - trash: true

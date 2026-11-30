@@ -1,0 +1,10 @@
+version: 1
+folders:
+  - path: ~/Downloads
+    rules:
+      - name: Alias
+        mode: live
+        allow_overwrite: true
+        when: { kind: other }
+        do:
+          - alias: ~/Desktop/Links

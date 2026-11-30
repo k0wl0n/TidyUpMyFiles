@@ -1,0 +1,9 @@
+version: 1
+folders:
+  - path: ~/Downloads
+    rules:
+      - name: Contents
+        when:
+          contents: { regex: 'inv\d+', case_sensitive: true }
+        do:
+          - trash: true

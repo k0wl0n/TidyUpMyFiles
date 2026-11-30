@@ -11,6 +11,9 @@ public static class Templates
 {
     public static IReadOnlyList<Template> All => [.. Catalog().Select(template => template with { Rule = template.Rule with { TemplateId = template.Id } })];
 
+    /// <summary>Windows calls the folder Videos, the Mac calls it Movies.</summary>
+    private static string VideosDestination => OperatingSystem.IsWindows() ? "~/Videos/Downloads" : "~/Movies/Downloads";
+
     /// <summary>A Downloads rule that sends one kind of file to its own folder.</summary>
     private static Template SortByKind(string id, string title, FileKind kind, string destination) =>
         new(id, title, $"{kind.Title()} files in Downloads → {destination}", "~/Downloads",
@@ -24,6 +27,7 @@ public static class Templates
     {
         var screenshotFolder = ScreenshotLocation.FolderPath;
         var savedBy = OperatingSystem.IsWindows() ? "Windows" : "Mac";
+        var videosFolder = VideosDestination;
         return
         [
             new("duplicates", "Duplicate downloads",
@@ -62,7 +66,7 @@ public static class Templates
             SortByKind("documents", "Word & text documents", FileKind.Document, "~/Documents/Docs"),
             SortByKind("spreadsheets", "Spreadsheets", FileKind.Spreadsheet, "~/Documents/Spreadsheets"),
             SortByKind("presentations", "Presentations", FileKind.Presentation, "~/Documents/Presentations"),
-            SortByKind("videos", "Videos", FileKind.Video, "~/Movies/Downloads"),
+            SortByKind("videos", "Videos", FileKind.Video, videosFolder),
             SortByKind("audio", "Music & audio", FileKind.Audio, "~/Music/Downloads"),
             SortByKind("code", "Code & data files", FileKind.Code, "~/Documents/Code & Data"),
             SortByKind("ebooks", "E-books", FileKind.Ebook, "~/Documents/Books"),
@@ -112,8 +116,8 @@ public static class Templates
             var rules = config.Folders[folder].Rules.Select(rule =>
             {
                 var recognised = rule.TemplateId is null && rule.Name == template.Rule.Name
-                    && rule.Condition.Equals(template.Rule.Condition)
-                    && (rule.Actions.Equals(template.Rule.Actions) || PreviousVersions(template.Id).Any(old => old.Equals(rule.Actions)));
+                    && ((rule.Condition.Equals(template.Rule.Condition) && rule.Actions.Equals(template.Rule.Actions))
+                        || IsPreviousVersion(rule, template.Id));
                 if (!recognised)
                 {
                     return rule;
@@ -133,7 +137,8 @@ public static class Templates
     {
         var index = FolderIndex(folderPath ?? template.FolderPath, config);
         return index >= 0
-            && config.Folders[index].Rules.Any(rule => rule.TemplateId == template.Id || rule.IsSameRule(template.Rule));
+            && config.Folders[index].Rules.Any(rule => rule.TemplateId == template.Id || rule.IsSameRule(template.Rule)
+                || (rule.TemplateId is null && rule.Name == template.Rule.Name && IsPreviousVersion(rule, template.Id)));
     }
 
     /// <summary>
@@ -166,14 +171,36 @@ public static class Templates
         return (WithRules(config, index, rules), true);
     }
 
+    private sealed record PreviousVersion(Condition Condition, EquatableList<RuleAction> Actions);
+
     /// <summary>
     /// Earlier versions of ready-made rules, by template id. A rule still exactly like one of these was never
     /// edited by the person, so it can safely take the current version.
     /// </summary>
-    private static IEnumerable<EquatableList<RuleAction>> PreviousVersions(string templateId) =>
-        templateId == "old-downloads"
-            ? [new EquatableList<RuleAction>([new RuleAction.Move("~/Archive/Downloads/{added.year}", true, ConflictPolicy.Rename)])]
-            : [];
+    private static IEnumerable<PreviousVersion> PreviousVersions(string templateId)
+    {
+        switch (templateId)
+        {
+            case "old-downloads":
+                yield return new PreviousVersion(
+                    new Condition.All([new Condition.IsFolder(false), new Condition.AgeDays(new NumberMatch { GreaterThan = 30 })]),
+                    [new RuleAction.Move("~/Archive/Downloads/{added.year}", true, ConflictPolicy.Rename)]);
+                break;
+            case "old-installers":
+                yield return new PreviousVersion(
+                    new Condition.All([new Condition.FileExtension(["dmg", "pkg"]), new Condition.AgeDays(new NumberMatch { GreaterThan = 7 })]),
+                    [new RuleAction.Trash()]);
+                break;
+            case "videos" when OperatingSystem.IsWindows():
+                // A rules.yaml shared from the Mac points at Movies.
+                yield return new PreviousVersion(new Condition.Kind(FileKind.Video),
+                    [new RuleAction.Move("~/Movies/Downloads", true, ConflictPolicy.Rename)]);
+                break;
+        }
+    }
+
+    private static bool IsPreviousVersion(Rule rule, string templateId) =>
+        PreviousVersions(templateId).Any(old => old.Condition.Equals(rule.Condition) && old.Actions.Equals(rule.Actions));
 
     /// <summary>
     /// Brings untouched ready-made rules up to date (keeping their on/off and preview/live choice).
@@ -187,7 +214,7 @@ public static class Templates
         {
             Rules = folder.Rules.Select(rule =>
             {
-                if (rule.TemplateId is not { } id || !PreviousVersions(id).Any(old => old.Equals(rule.Actions))
+                if (rule.TemplateId is not { } id || !IsPreviousVersion(rule, id)
                     || current.FirstOrDefault(template => template.Id == id) is not { } template)
                 {
                     return rule;

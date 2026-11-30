@@ -128,7 +128,7 @@ You can also [build the application from source](#build-from-source).
 | A new screenshot is detected | Move to `Pictures/Screenshots/2026-11` |
 | A PDF is downloaded | Move to `Documents/PDF` |
 | An installer is older than 7 days | Move to Trash |
-| A video is downloaded | Move to `Movies/Downloads` |
+| A video is downloaded | Move to `Movies/Downloads` (Mac) or `Videos/Downloads` (Windows) |
 | A duplicate file is detected | Move to Trash |
 | A ZIP archive is downloaded | Extract into a selected folder |
 

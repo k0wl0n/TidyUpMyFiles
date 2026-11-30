@@ -160,7 +160,7 @@ $ tidyup templates
 [✓] documents       Word & text files in Downloads → ~/Documents/Docs
 [✓] spreadsheets    Spreadsheet files in Downloads → ~/Documents/Spreadsheets
 [✓] presentations   Presentation files in Downloads → ~/Documents/Presentations
-[✓] videos          Video files in Downloads → ~/Movies/Downloads
+[✓] videos          Video files in Downloads → ~/Movies/Downloads (Mac) or ~/Videos/Downloads (Windows)
 [✓] audio           Audio files in Downloads → ~/Music/Downloads
 [✓] code            Code & data files in Downloads → ~/Documents/Code & Data
 [✓] ebooks          E-book files in Downloads → ~/Documents/Books

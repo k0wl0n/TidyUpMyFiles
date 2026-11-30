@@ -206,6 +206,71 @@ public sealed class TemplateTests : IDisposable
         Assert.Empty(Templates.UpgradeUntouched(first.Config).Upgraded);
     }
 
+    private static readonly Condition OldInstallerCondition =
+        new Condition.All([new Condition.FileExtension(["dmg", "pkg"]), new Condition.AgeDays(new NumberMatch { GreaterThan = 7 })]);
+
+    [Fact]
+    public void OldTwoExtensionInstallerRuleWithoutTemplateIdIsAdoptedNotDuplicated()
+    {
+        var installers = Find("old-installers");
+        var legacy = new Rule("Old installers", OldInstallerCondition, [new RuleAction.Trash()]);
+        var config = new RulesConfig(Folders: [new WatchedFolder("~/Downloads", Rules: [legacy])]);
+
+        Assert.True(Templates.IsInstalled(installers, config));
+        Assert.False(Templates.Install(installers, config).Added);
+        var adopted = Templates.AdoptLegacyRules(config);
+        Assert.Equal(1, adopted.Adopted);
+        Assert.Equal("old-installers", adopted.Config.Folders[0].Rules[0].TemplateId);
+        var upgraded = Templates.UpgradeUntouched(adopted.Config);
+        Assert.Equal(["Old installers"], upgraded.Upgraded);
+        Assert.Equal(installers.Rule.Condition, upgraded.Config.Folders[0].Rules[0].Condition);
+        Assert.Single(upgraded.Config.Folders.SelectMany(folder => folder.Rules));
+    }
+
+    [Fact]
+    public void TaggedOldInstallerRuleIsUpgradedToTheWindowsInstallerList()
+    {
+        var tagged = new Rule("Old installers", OldInstallerCondition, [new RuleAction.Trash()],
+            Mode: RuleMode.Live, TemplateId: "old-installers");
+        var config = new RulesConfig(Folders: [new WatchedFolder("~/Downloads", Rules: [tagged])]);
+
+        var upgraded = Templates.UpgradeUntouched(config);
+
+        Assert.Equal(["Old installers"], upgraded.Upgraded);
+        Assert.Equal(
+            new Condition.All([new Condition.FileExtension(["dmg", "pkg", "exe", "msi", "msix"]),
+                               new Condition.AgeDays(new NumberMatch { GreaterThan = 7 })]),
+            upgraded.Config.Folders[0].Rules[0].Condition);
+        Assert.Equal(RuleMode.Live, upgraded.Config.Folders[0].Rules[0].Mode);
+    }
+
+    [Fact]
+    public void VideosGoToTheWindowsVideosFolder()
+    {
+        var videos = Find("videos");
+
+        Assert.Equal([new RuleAction.Move("~/Videos/Downloads", true, ConflictPolicy.Rename)], videos.Rule.Actions);
+        Assert.Contains("~/Videos/Downloads", videos.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void VideosRuleFromTheMacIsRecognisedAndUpgraded()
+    {
+        var videos = Find("videos");
+        RuleAction[] macActions = [new RuleAction.Move("~/Movies/Downloads", true, ConflictPolicy.Rename)];
+        var untagged = videos.Rule with { TemplateId = null, Actions = macActions };
+        var tagged = videos.Rule with { Actions = macActions, Mode = RuleMode.Live };
+        var config = new RulesConfig(Folders: [new WatchedFolder("~/Downloads", Rules: [untagged]),
+                                               new WatchedFolder("~/Other", Rules: [tagged])]);
+
+        Assert.True(Templates.IsInstalled(videos, config));
+        Assert.Equal(1, Templates.AdoptLegacyRules(config).Adopted);
+        var upgraded = Templates.UpgradeUntouched(config);
+        Assert.Equal(["Videos"], upgraded.Upgraded);
+        Assert.Equal(videos.Rule.Actions, upgraded.Config.Folders[1].Rules[0].Actions);
+        Assert.Equal(RuleMode.Live, upgraded.Config.Folders[1].Rules[0].Mode);
+    }
+
     [Fact]
     public void RulesFromBeforeTemplateIdsAreRecognisedAndTurnedOn()
     {
@@ -268,7 +333,7 @@ public sealed class RecommendedRoutingTests : SandboxTest
             Assert.Equal(Home(@"Documents\Docs"), Destination("letter.docx"));
             Assert.Equal(Home(@"Documents\Presentations"), Destination("deck.pptx"));
             Assert.Equal(Home(@"Documents\Code & Data"), Destination("config.json"));
-            Assert.Equal(Home(@"Movies\Downloads"), Destination("clip.mp4"));
+            Assert.Equal(Home(@"Videos\Downloads"), Destination("clip.mp4"));
             Assert.Equal(Home(@"Music\Downloads"), Destination("song.mp3"));
             Assert.Equal(Home(@"Documents\Books"), Destination("novel.epub"));
             Assert.Equal(Home(@"Documents\Fonts"), Destination("Inter.otf"));

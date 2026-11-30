@@ -165,6 +165,39 @@ final class LegacyTemplateTests: XCTestCase {
     }
 }
 
+final class OldInstallerVersionTests: XCTestCase {
+    override func setUp() { pinScreenshotFolder() }
+
+    private var oldCondition: Condition {
+        .all([.fileExtension(["dmg", "pkg"]), .ageDays(NumberMatch(greaterThan: 7))])
+    }
+
+    func testOldTwoExtensionRuleWithoutTemplateIDIsAdoptedNotDuplicated() throws {
+        let installers = try XCTUnwrap(Templates.all.first { $0.id == "old-installers" })
+        let legacy = Rule(name: "Old installers", condition: oldCondition, actions: [.trash])
+        var config = RulesConfig(folders: [WatchedFolder(path: "~/Downloads", rules: [legacy])])
+
+        XCTAssertTrue(Templates.isInstalled(installers, in: config))
+        XCTAssertFalse(Templates.install(installers, into: &config))
+        XCTAssertEqual(Templates.adoptLegacyRules(in: &config), 1)
+        XCTAssertEqual(config.folders[0].rules[0].templateID, "old-installers")
+        XCTAssertEqual(Templates.upgradeUntouched(in: &config), ["Old installers"])
+        XCTAssertEqual(config.folders[0].rules[0].condition, installers.rule.condition)
+        XCTAssertEqual(config.folders.flatMap(\.rules).count, 1)
+    }
+
+    func testTaggedOldVersionIsUpgradedToTheWindowsInstallerList() {
+        let tagged = Rule(name: "Old installers", mode: .live, condition: oldCondition, actions: [.trash],
+                          templateID: "old-installers")
+        var config = RulesConfig(folders: [WatchedFolder(path: "~/Downloads", rules: [tagged])])
+
+        XCTAssertEqual(Templates.upgradeUntouched(in: &config), ["Old installers"])
+        XCTAssertEqual(config.folders[0].rules[0].condition,
+                       .all([.fileExtension(["dmg", "pkg", "exe", "msi", "msix"]), .ageDays(NumberMatch(greaterThan: 7))]))
+        XCTAssertEqual(config.folders[0].rules[0].mode, .live)
+    }
+}
+
 final class ScreenshotLocationTests: XCTestCase {
     override func tearDown() { setenv("TIDYUP_SCREENSHOT_FOLDER", "~/Desktop", 1) }
 

@@ -106,8 +106,9 @@ public enum Templates {
             guard let folder = folderIndex(for: template, in: config) else { continue }
             for index in config.folders[folder].rules.indices {
                 let rule = config.folders[folder].rules[index]
-                guard rule.templateID == nil, rule.name == template.rule.name, rule.condition == template.rule.condition,
-                      rule.actions == template.rule.actions || (previousVersions[template.id] ?? []).contains(rule.actions)
+                guard rule.templateID == nil, rule.name == template.rule.name,
+                      (rule.condition == template.rule.condition && rule.actions == template.rule.actions)
+                        || isPreviousVersion(rule, of: template.id)
                 else { continue }
                 config.folders[folder].rules[index].templateID = template.id
                 adopted += 1
@@ -122,6 +123,7 @@ public enum Templates {
         guard let index = folderIndex(path: folderPath ?? template.folderPath, in: config) else { return false }
         return config.folders[index].rules.contains { rule in
             rule.templateID == template.id || rule.isSameRule(as: template.rule)
+                || (rule.templateID == nil && rule.name == template.rule.name && isPreviousVersion(rule, of: template.id))
         }
     }
 
@@ -159,9 +161,15 @@ public enum Templates {
 
     /// Earlier versions of ready-made rules, by template id. A rule still exactly like one of these was never
     /// edited by the person, so it can safely take the current version.
-    private static let previousVersions: [String: [[Action]]] = [
-        "old-downloads": [[.move(destination: "~/Archive/Downloads/{added.year}", createFolders: true, onConflict: .rename)]],
+    private static let previousVersions: [String: [(condition: Condition, actions: [Action])]] = [
+        "old-downloads": [(.all([.isFolder(false), .ageDays(NumberMatch(greaterThan: 30))]),
+                           [.move(destination: "~/Archive/Downloads/{added.year}", createFolders: true, onConflict: .rename)])],
+        "old-installers": [(.all([.fileExtension(["dmg", "pkg"]), .ageDays(NumberMatch(greaterThan: 7))]), [.trash])],
     ]
+
+    private static func isPreviousVersion(_ rule: Rule, of id: String) -> Bool {
+        (previousVersions[id] ?? []).contains { $0.condition == rule.condition && $0.actions == rule.actions }
+    }
 
     /// Brings untouched ready-made rules up to date (keeping their on/off and preview/live choice).
     /// Returns the titles of the rules that changed.
@@ -171,7 +179,7 @@ public enum Templates {
         for folder in config.folders.indices {
             for index in config.folders[folder].rules.indices {
                 let rule = config.folders[folder].rules[index]
-                guard let id = rule.templateID, let old = previousVersions[id], old.contains(rule.actions),
+                guard let id = rule.templateID, isPreviousVersion(rule, of: id),
                       let current = all.first(where: { $0.id == id }) else { continue }
                 config.folders[folder].rules[index].actions = current.rule.actions
                 config.folders[folder].rules[index].condition = current.rule.condition

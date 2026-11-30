@@ -179,11 +179,11 @@ internal static class ShotScene
 
         AISuggestion[] canned =
         [
-            new("kroscek transaksi Mei.xlsx", "Finance", "~/Documents/Finance/2026", "2026-05 Transaction check.xlsx"),
-            new("Laba Rugi 2026 Revised.xlsx", "Finance", "~/Documents/Finance/2026", "2026 Profit and loss (revised).xlsx"),
-            new("Infra Engineer CV.pdf", "Career", "~/Documents/Career", null),
-            new("Competency Matrix.docx", "Career", "~/Documents/Career", null),
-            new("podcast ep 12.mp3", "Podcasts", "~/Music/Podcasts", null),
+            new("kroscek transaksi Mei.xlsx", "Finance", @"~\Documents\Finance\2026", "2026-05 Transaction check.xlsx"),
+            new("Laba Rugi 2026 Revised.xlsx", "Finance", @"~\Documents\Finance\2026", "2026 Profit and loss (revised).xlsx"),
+            new("Infra Engineer CV.pdf", "Career", @"~\Documents\Career", null),
+            new("Competency Matrix.docx", "Career", @"~\Documents\Career", null),
+            new("podcast ep 12.mp3", "Podcasts", @"~\Music\Podcasts", null),
         ];
         List<FileFacts> facts = [];
         foreach (var suggestion in canned)

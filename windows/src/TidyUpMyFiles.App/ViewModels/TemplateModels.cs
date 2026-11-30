@@ -66,7 +66,8 @@ public static class TemplateStyle
         foreach (var path in paths)
         {
             var added = model.IsInstalled(template, path);
-            entries.Add(new MenuEntry(added ? $"{path} ✓" : path, () => model.Install(template, path), Enabled: !added));
+            var label = PathTools.WithNativeSeparators(path);
+            entries.Add(new MenuEntry(added ? $"{label} ✓" : label, () => model.Install(template, path), Enabled: !added));
         }
 
         entries.Add(MenuEntry.Separator);
@@ -123,12 +124,12 @@ public sealed class TemplateCardModel
 
     public string MoreTitle => AddedHere ? "Other folder" : "More";
 
-    /// <summary>"In ~/Downloads · ~/Documents": where this rule is already used.</summary>
+    /// <summary>"In ~\Downloads · ~\Documents": where this rule is already used.</summary>
     public string? UsedInText
     {
         get
         {
-            var paths = model.FoldersHaving(Template).Select(folder => folder.Path).ToList();
+            var paths = model.FoldersHaving(Template).Select(folder => folder.DisplayPath).ToList();
             if (paths.Count == 0)
             {
                 return null;
@@ -139,7 +140,7 @@ public sealed class TemplateCardModel
         }
     }
 
-    public string UsedInName => "Already used in " + string.Join(", ", model.FoldersHaving(Template).Select(folder => folder.Path));
+    public string UsedInName => "Already used in " + string.Join(", ", model.FoldersHaving(Template).Select(folder => folder.DisplayPath));
 
     public RelayCommand AddCommand { get; }
 

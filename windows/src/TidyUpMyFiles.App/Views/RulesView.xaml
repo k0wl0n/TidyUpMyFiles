@@ -175,6 +175,12 @@
                         </StackPanel>
                     </DockPanel>
                 </Border>
+                <DockPanel DockPanel.Dock="Top" Margin="12,8,12,0"
+                           Visibility="{Binding RepeatedFoldersWarning, Converter={StaticResource VisibleWhenSet}}">
+                    <TextBlock DockPanel.Dock="Left" Text="&#xE7BA;" Style="{StaticResource Glyph}" Foreground="{DynamicResource WarningBrush}"
+                               Margin="0,0,6,0" VerticalAlignment="Top" AutomationProperties.Name="Warning" />
+                    <TextBlock Text="{Binding RepeatedFoldersWarning}" Style="{StaticResource WarningText}" />
+                </DockPanel>
                 <Grid>
                     <ListBox x:Name="RowList" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow, Mode=TwoWay}" Background="Transparent"
                              BorderThickness="0" Padding="6" ScrollViewer.HorizontalScrollBarVisibility="Disabled"

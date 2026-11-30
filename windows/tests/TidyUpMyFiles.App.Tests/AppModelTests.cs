@@ -527,7 +527,7 @@ public sealed class AppModelTests : IDisposable
         Assert.Equal(AppModel.OffLimitsMessage, error);
         OnUi(model.SaveConfigNow);
         var saved = new RulesStore(RulesFile).Load().Folders[0].Rules.Single();
-        Assert.Equal("~/Pictures", ((RuleAction.Move)saved.Actions[0]).Destination);
+        Assert.Equal(@"~\Pictures", ((RuleAction.Move)saved.Actions[0]).Destination);
     }
 
     [Fact]
@@ -748,6 +748,63 @@ public sealed class AppModelTests : IDisposable
         OnUi(() => activity.ExportCsv(failedOnly));
         Assert.True(WaitUntil(() => !model.Busy));
         Assert.Equal(66, File.ReadAllLines(failedOnly).Length);
+    }
+
+    [Fact]
+    public void WatchFolder_AlreadyWatchedFolderIsSelectedNotAddedTwice()
+    {
+        var model = NewModel();
+        var rules = OnUi(() => new RulesListModel(model));
+        var existing = OnUi(() => model.Config.Folders[0]);
+
+        OnUi(() => model.WatchFolder(Inbox.Replace('\\', '/').ToUpperInvariant()));
+
+        Assert.Single(OnUi(() => model.Config.Folders));
+        Assert.Contains("already watched", OnUi(() => model.Message), StringComparison.Ordinal);
+        Assert.Equal(AppSection.Rules, OnUi(() => model.Section));
+        Assert.Equal(existing.Id, OnUi(() => rules.FolderDetail?.FolderId));
+    }
+
+    [Fact]
+    public void WatchFolder_NewFolderIsAdded()
+    {
+        var model = NewModel();
+        var other = Path.Combine(Root, "Other");
+        Directory.CreateDirectory(other);
+
+        OnUi(() => model.WatchFolder(other));
+
+        Assert.Equal(other, OnUi(() => model.Config.Folders[^1].Path));
+    }
+
+    [Fact]
+    public void Load_KeepsRepeatedFoldersAndWarns()
+    {
+        new RulesStore(RulesFile).Save(new RulesConfig(Folders:
+            [new WatchedFolder(Inbox, Rules: [NamedRule("A")]), new WatchedFolder(Inbox.Replace('\\', '/'), Rules: [NamedRule("B")])]));
+
+        var model = NewModel();
+        var rules = OnUi(() => new RulesListModel(model));
+
+        Assert.Equal(2, OnUi(() => model.Config.Folders.Count));
+        var warning = OnUi(() => model.RepeatedFoldersWarning);
+        Assert.NotNull(warning);
+        Assert.Contains(Inbox, warning, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(warning, OnUi(() => model.Message));
+        Assert.Equal(warning, OnUi(() => rules.RepeatedFoldersWarning));
+    }
+
+    [Fact]
+    public void DisplayedFolderPathsUseBackslashes()
+    {
+        new RulesStore(RulesFile).Save(new RulesConfig(Folders: [new WatchedFolder(Inbox.Replace('\\', '/'))]));
+        var model = NewModel();
+        var rules = OnUi(() => new RulesListModel(model));
+
+        var row = OnUi(() => rules.Rows.OfType<FolderRowModel>().Single());
+
+        Assert.Equal(Inbox, row.Path);
+        Assert.Equal(Inbox.Replace('\\', '/'), OnUi(() => model.Config.Folders[0].Path));
     }
 
     public void Dispose()

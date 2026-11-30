@@ -46,7 +46,7 @@ public sealed class RuleEditorModelTests
         list.Add();
 
         Assert.Equal<RuleAction>(
-            [new RuleAction.Open(), new RuleAction.Move("~/Documents", true, ConflictPolicy.Rename)], list.Build());
+            [new RuleAction.Open(), new RuleAction.Move(@"~\Documents", true, ConflictPolicy.Rename)], list.Build());
         Assert.Equal("2.", list.Items[1].Number);
     }
 
@@ -116,11 +116,12 @@ public sealed class RuleEditorModelTests
     }
 
     [Fact]
-    public void FolderPaths_StoresHomeAsTildeWithForwardSlashes()
+    public void FolderPaths_StoresHomeAsTildeWithBackslashes()
     {
-        Assert.Equal("~/Pictures/Shots", FolderPaths.Stored(Path.Combine(PathTools.HomeDirectory, "Pictures", "Shots")));
+        Assert.Equal(@"~\Pictures\Shots", FolderPaths.Stored(Path.Combine(PathTools.HomeDirectory, "Pictures", "Shots")));
+        Assert.Equal(@"~\Downloads", FolderPaths.Stored(Path.Combine(PathTools.HomeDirectory, "Downloads")));
         Assert.Equal("~", FolderPaths.Stored(PathTools.HomeDirectory));
-        Assert.Equal("D:/Data/Scans", FolderPaths.Stored(@"D:\Data\Scans"));
+        Assert.Equal(@"D:\Photos", FolderPaths.Stored(@"D:\Photos"));
     }
 
     public static TheoryData<Condition> DocumentedShapes()

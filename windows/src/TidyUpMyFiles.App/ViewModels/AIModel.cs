@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using TidyUpMyFiles.Core.AI;
+using TidyUpMyFiles.Core.Engine;
 using TidyUpMyFiles.Core.Model;
 using TidyUpMyFiles.Core.Platform;
 using TidyUpMyFiles.Core.Storage;
@@ -40,6 +41,8 @@ public sealed class AIFolderChoice : ObservableObject
     }
 
     public string Path { get; }
+
+    public string DisplayPath => PathTools.WithNativeSeparators(Path);
 
     public RelayCommand AskCommand { get; }
 

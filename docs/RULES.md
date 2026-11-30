@@ -104,7 +104,8 @@ and on Windows. Pattern letters for week numbers, eras and time zones are not su
 ## On Windows
 
 The same `rules.yaml` works on both systems. `~` is your user folder, and `/` and `\` are both accepted in
-paths. Where Windows differs:
+paths. The Windows app writes and shows paths the Windows way (`~\Downloads`, `D:\Photos`); a file from a Mac
+with `~/Downloads` loads unchanged. Where Windows differs:
 
 - **Tags** (`tag`, `add_tags`, `remove_tags`) are Explorer's Tags column. File types that can't hold tags
   keep them in a hidden stream (`TidyUpMyFiles.Tags`) that only TidyUpMyFiles reads.

@@ -11,6 +11,7 @@ public enum SafetyRefusalKind
     IntoItself,
     DevicePath,
     CouldNotCheck,
+    OutsideDemoHome,
 }
 
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1710", Justification = "The interface name is SafetyRefusal, mirroring the macOS type.")]
@@ -139,6 +140,12 @@ public sealed partial class SafetyGuard
             throw new SafetyRefusal(SafetyRefusalKind.GitFolder, $"{canonical} is inside a .git folder");
         }
 
+        // Demo mode is a sandbox: a real folder there would have its files moved into the throwaway home.
+        if (PathTools.IsDemoHome && PathTools.Canonical(PathTools.HomeDirectory) is var demoHome && !IsSameOrInside(canonical, demoHome))
+        {
+            throw new SafetyRefusal(SafetyRefusalKind.OutsideDemoHome, $"Demo mode only works inside {demoHome}");
+        }
+
         // Recycled .exe and .dll files sit side by side in the bin, so for a bin item only the item itself is looked at.
         var isInstalledApp = recycleBinItem
             ? Directory.Exists(canonical) && HoldsAnInstalledApp(canonical)
@@ -174,16 +181,19 @@ public sealed partial class SafetyGuard
         }
     }
 
-    public bool IsAllowed(string path)
+    public bool IsAllowed(string path) => Refusal(path) is null;
+
+    /// <summary>Why <paramref name="path"/> may not be used, or null when it may.</summary>
+    public SafetyRefusal? Refusal(string path)
     {
         try
         {
             Check(path);
-            return true;
+            return null;
         }
-        catch (SafetyRefusal)
+        catch (SafetyRefusal refusal)
         {
-            return false;
+            return refusal;
         }
     }
 

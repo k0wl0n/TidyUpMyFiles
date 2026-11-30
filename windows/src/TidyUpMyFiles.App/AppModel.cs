@@ -131,6 +131,7 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
     private WorkProgress? progress;
     private string? message;
     private IReadOnlyList<MessageAction> messageActions = [];
+    private Guid? folderToSelect;
 
     public AppModel(AppModelOptions options)
     {
@@ -152,7 +153,7 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
             loadProblem = $"Activity log unavailable: {error.Message}";
         }
 
-        message = loadProblem;
+        message = loadProblem ?? RepeatedFoldersWarning;
         RunNowCommand = new RelayCommand(RunNowAll, () => !Busy);
         SimulateAllCommand = new RelayCommand(SimulateAll, () => !Busy);
         CancelWorkCommand = new RelayCommand(CancelWork, () => Busy);
@@ -227,6 +228,7 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
             OnChanged(nameof(WatchingSummary));
             OnChanged(nameof(FolderCount));
             OnChanged(nameof(RuleCount));
+            OnChanged(nameof(RepeatedFoldersWarning));
             if (changed && !reloadingFromDisk)
             {
                 ScheduleSave();
@@ -451,11 +453,12 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
 
             List<string> notes = [];
             var needsSave = false;
-            var (deduplicated, removedRules, removedFolders) = loaded.RemoveDuplicates();
+            // A folder listed twice is kept as written; RepeatedFoldersWarning tells the person.
+            var (deduplicated, removedRules) = loaded.RemoveDuplicateRules();
             loaded = deduplicated;
-            if (removedRules + removedFolders > 0)
+            if (removedRules > 0)
             {
-                notes.Add($"Cleaned up {removedRules} duplicate rule(s)" + (removedFolders > 0 ? $" and {removedFolders} repeated folder(s)." : "."));
+                notes.Add($"Cleaned up {removedRules} duplicate rule(s).");
             }
 
             var (adopted, adoptedCount) = Templates.AdoptLegacyRules(loaded);
@@ -817,7 +820,7 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
         ArgumentNullException.ThrowIfNull(folder);
         if (Organizer is { } organizer)
         {
-            Perform($"Tidying {folder.Path}", () => [organizer.RunNow(folder)]);
+            Perform($"Tidying {folder.DisplayPath}", () => [organizer.RunNow(folder)]);
         }
     }
 
@@ -1625,27 +1628,58 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
 
     // Folders and templates
 
+    /// <summary>Set when rules.yaml lists a folder more than once (each entry runs its own rules); null otherwise.</summary>
+    public string? RepeatedFoldersWarning => config.RepeatedFolders() is { Count: > 0 } repeated
+        ? $"{string.Join(", ", repeated)} {(repeated.Count == 1 ? "is" : "are")} listed more than once in your rules. "
+          + "Each entry runs its own rules; remove the extra one in Rules."
+        : null;
+
+    /// <summary>The watched folder the Rules screen should select (after "Watch a folder…" picked one already watched).</summary>
+    public Guid? FolderToSelect
+    {
+        get => folderToSelect;
+        private set => Set(ref folderToSelect, value);
+    }
+
     public void AddFolder()
     {
-        if (ChooseFolder("~", "Watch Folder") is not { } path)
+        if (ChooseFolder("~", "Watch Folder") is { } path)
         {
+            WatchFolder(path);
+        }
+    }
+
+    /// <summary>Starts watching <paramref name="path"/> (stored text such as <c>~\Downloads</c>); a folder already watched, however it is written, is selected instead.</summary>
+    public void WatchFolder(string path)
+    {
+        if (FolderRefusal(path) is { } refusal)
+        {
+            Message = refusal;
             return;
         }
 
-        if (!IsAllowedFolder(path))
+        var existing = IndexOfFolder(folder => PathTools.SamePath(folder.FullPath, PathTools.ExpandTilde(path)));
+        if (existing >= 0)
         {
-            Message = OffLimitsMessage;
+            var folder = config.Folders[existing];
+            FolderToSelect = null;
+            FolderToSelect = folder.Id;
+            Section = AppSection.Rules;
+            Message = $"{folder.DisplayPath} is already watched, so it is selected instead of being added twice.";
             return;
         }
 
         Config = config with { Folders = [.. config.Folders, new WatchedFolder(path)] };
     }
 
-    private bool IsAllowedFolder(string path) =>
-        (Organizer?.Guardrail ?? new SafetyGuard()).IsAllowed(PathTools.ExpandTilde(path));
-
     /// <summary>Null when the folder (stored text such as <c>~/Pictures</c>) may be used, otherwise the plain reason.</summary>
-    public string? FolderRefusal(string path) => IsAllowedFolder(path) ? null : OffLimitsMessage;
+    public string? FolderRefusal(string path) =>
+        (Organizer?.Guardrail ?? new SafetyGuard()).Refusal(PathTools.ExpandTilde(path)) switch
+        {
+            null => null,
+            { Kind: SafetyRefusalKind.OutsideDemoHome } refusal => $"{refusal.Message}.",
+            _ => OffLimitsMessage,
+        };
 
     /// <summary>Adds a ready-made rule to <paramref name="folderPath"/> (or the template's own folder).</summary>
     public void Install(Template template, string? folderPath = null)
@@ -1683,9 +1717,9 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
             return null;
         }
 
-        if (!IsAllowedFolder(path))
+        if (FolderRefusal(path) is { } refusal)
         {
-            Message = OffLimitsMessage;
+            Message = refusal;
             return null;
         }
 
@@ -1714,12 +1748,12 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
         var target = config.Folders[index];
         if (target.Rules.Any(existing => existing.IsSameRule(rule)))
         {
-            Message = $"{folder.Path} already has “{rule.Name}”.";
+            Message = $"{folder.DisplayPath} already has “{rule.Name}”.";
             return;
         }
 
         Config = WithFolder(index, target with { Rules = [.. target.Rules, rule with { Id = Guid.NewGuid() }] });
-        Message = $"“{rule.Name}” now also works in {folder.Path}.";
+        Message = $"“{rule.Name}” now also works in {folder.DisplayPath}.";
     }
 
     public int MissingRecommendedCount => Templates.All.Count(template => !Templates.IsInstalled(template, config));
@@ -1741,7 +1775,7 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
         Message = $"Turned on {changed} recommended rule(s). Every step is logged and can be undone.";
     }
 
-    /// <summary>A folder picker; the result is stored the way the Mac app stores it (<c>~/Pictures</c>).</summary>
+    /// <summary>A folder picker; the result is stored as <c>~\Pictures</c> inside the home folder, else as <c>D:\Photos</c>.</summary>
     public static string? ChooseFolder(string startingAt, string? buttonText = null)
     {
         var start = PathTools.ExpandTilde(startingAt);

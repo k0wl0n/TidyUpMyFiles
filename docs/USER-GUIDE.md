@@ -189,6 +189,11 @@ Everything above works the same, with these differences:
   and AI keys in Windows Credential Manager.
 - Files that another program still holds open are left alone and tried again later; the watcher also
   waits for downloads (`.crdownload`, `.part`, `.tmp`) to finish.
+- Folders are shown and saved the Windows way: `~\Downloads` inside your user folder, `D:\Photos` elsewhere.
+  Ready-made rules use `~\Documents\PDF` and so on. A rules file from a Mac (`~/Downloads`) still works as it is.
+- Watching a folder that is already watched selects it instead of adding it twice. If your rules file lists
+  a folder twice, Rules shows a warning so you can remove the extra entry.
 - To try it safely, start it with a demo folder: `$env:TIDYUP_DEMO_HOME = "$env:TEMP\tidyup-demo"`, then run
-  `TidyUpMyFiles.exe`.
+  `TidyUpMyFiles.exe`. Demo mode only works inside that folder: your real Downloads and Documents can't be
+  watched or used as destinations.
 - See [RULES.md](RULES.md#on-windows) for tags, colours, dates, shortcuts and scripts.

@@ -57,11 +57,11 @@ public sealed class ActivityLogTests : SandboxTest
         var record = new ActivityRecord
         {
             BatchId = 4, RuleName = "R", Action = "move", Status = ActivityStatus.Skipped,
-            SourcePath = "/x/a.pdf", Message = "a.pdf already exists",
+            SourcePath = @"D:\x\a.pdf", Message = "a.pdf already exists",
         };
-        Assert.Equal("T  SKIPPED  MOVE         /x/a.pdf  (a.pdf already exists)  · R · run 4 (watch)",
+        Assert.Equal(@"T  SKIPPED  MOVE         D:\x\a.pdf  (a.pdf already exists)  · R · run 4 (watch)",
             ActivityLogFile.Line(record, "watch", "T"));
-        Assert.Equal("T  FAILED   LONGERACTION12  /x/a.pdf  · R · run 4",
+        Assert.Equal(@"T  FAILED   LONGERACTION12  D:\x\a.pdf  · R · run 4",
             ActivityLogFile.Line(record with { Status = ActivityStatus.Failed, Action = "longeraction12", Message = "" }, null, "T"));
     }
 
@@ -73,9 +73,9 @@ public sealed class ActivityLogTests : SandboxTest
         logged.Insert(new ActivityRecord
         {
             BatchId = batch, RuleName = "R", Action = "move", Status = ActivityStatus.Skipped,
-            SourcePath = "/x/a.pdf", Message = "a.pdf already exists",
+            SourcePath = @"D:\x\a.pdf", Message = "a.pdf already exists",
         });
-        Assert.Contains("SKIPPED  MOVE         /x/a.pdf  (a.pdf already exists)", LogText(), StringComparison.Ordinal);
+        Assert.Contains(@"SKIPPED  MOVE         D:\x\a.pdf  (a.pdf already exists)", LogText(), StringComparison.Ordinal);
     }
 
     [Fact]

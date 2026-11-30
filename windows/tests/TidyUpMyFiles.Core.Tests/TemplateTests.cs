@@ -58,7 +58,7 @@ public sealed class TemplateTests : IDisposable
         var (config, added) = Templates.InstallRecommended(new RulesConfig());
         Assert.Equal(Templates.All.Count, added);
         Assert.Equal(0, Templates.InstallRecommended(config).Added);
-        var downloads = config.Folders.First(folder => folder.Path == "~/Downloads");
+        var downloads = config.Folders.First(folder => folder.Path == @"~\Downloads");
         Assert.Equal("old-downloads", downloads.Rules[^1].TemplateId);
         Assert.All(config.Folders.SelectMany(folder => folder.Rules), rule => Assert.Equal(RuleMode.Preview, rule.Mode));
 
@@ -69,7 +69,7 @@ public sealed class TemplateTests : IDisposable
     }
 
     [Fact]
-    public void DuplicateRulesAndFoldersAreCleanedUp()
+    public void DuplicateRulesAreCleanedUp_RepeatedFoldersAreKept()
     {
         var copy = Screenshots.Rule with { TemplateId = null };
         var custom = new Rule("Mine", new Condition.Kind(FileKind.Pdf), [new RuleAction.Trash()]);
@@ -79,12 +79,13 @@ public sealed class TemplateTests : IDisposable
             new WatchedFolder("~/Desktop", Rules: [Screenshots.Rule, custom]),
         ]);
 
-        var cleaned = config.RemoveDuplicates();
+        var cleaned = config.RemoveDuplicateRules();
 
-        Assert.Equal(1, cleaned.Folders);
-        Assert.Equal(4, cleaned.Rules);
-        Assert.Single(cleaned.Config.Folders);
+        Assert.Equal(2, cleaned.Removed);
+        Assert.Equal(2, cleaned.Config.Folders.Count);
         Assert.Equal(["Screenshots", "Mine"], cleaned.Config.Folders[0].Rules.Select(rule => rule.Name));
+        Assert.Equal(["Screenshots", "Mine"], cleaned.Config.Folders[1].Rules.Select(rule => rule.Name));
+        Assert.Equal([@"~\Desktop"], cleaned.Config.RepeatedFolders());
     }
 
     [Fact]
@@ -148,7 +149,7 @@ public sealed class TemplateTests : IDisposable
     {
         Environment.SetEnvironmentVariable(PinnedScreenshotFolder.Variable, null);
 
-        Assert.Equal("~/Pictures/Screenshots", ScreenshotLocation.FolderPath);
+        Assert.Equal(@"~\Pictures\Screenshots", ScreenshotLocation.FolderPath);
     }
 
     [Fact]
@@ -177,8 +178,8 @@ public sealed class TemplateTests : IDisposable
 
         config = Templates.InstallRecommended(config).Config;
 
-        var ids = config.Folders.First(folder => folder.Path == "~/Downloads").Rules.Select(rule => rule.TemplateId);
-        Assert.Equal(Templates.All.Where(template => template.FolderPath == "~/Downloads").Select(template => template.Id), ids);
+        var ids = config.Folders.First(folder => folder.Path == @"~\Downloads").Rules.Select(rule => rule.TemplateId);
+        Assert.Equal(Templates.All.Where(template => template.FolderPath == @"~\Downloads").Select(template => template.Id), ids);
     }
 
     [Fact]
@@ -199,7 +200,7 @@ public sealed class TemplateTests : IDisposable
 
         Assert.Single(first.Upgraded);
         Assert.Equal(
-            [new RuleAction.Move("~/Archive/Downloads/{added.year}-{added.month}", true, ConflictPolicy.Rename)],
+            [new RuleAction.Move(@"~\Archive\Downloads\{added.year}-{added.month}", true, ConflictPolicy.Rename)],
             first.Config.Folders[0].Rules[0].Actions);
         Assert.Equal(RuleMode.Live, first.Config.Folders[0].Rules[0].Mode);
         Assert.Equal(edited.Actions, first.Config.Folders[1].Rules[0].Actions);
@@ -249,8 +250,8 @@ public sealed class TemplateTests : IDisposable
     {
         var videos = Find("videos");
 
-        Assert.Equal([new RuleAction.Move("~/Videos/Downloads", true, ConflictPolicy.Rename)], videos.Rule.Actions);
-        Assert.Contains("~/Videos/Downloads", videos.Detail, StringComparison.Ordinal);
+        Assert.Equal([new RuleAction.Move(@"~\Videos\Downloads", true, ConflictPolicy.Rename)], videos.Rule.Actions);
+        Assert.Contains(@"~\Videos\Downloads", videos.Detail, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -308,7 +309,7 @@ public sealed class RecommendedRoutingTests : SandboxTest
         DemoHome.Run(Root, () =>
         {
             var config = Templates.InstallRecommended(new RulesConfig()).Config;
-            var downloads = config.Folders.First(folder => folder.Path == "~/Downloads");
+            var downloads = config.Folders.First(folder => folder.Path == @"~\Downloads");
             Assert.Equal("duplicates", downloads.Rules[0].TemplateId);
             Assert.Equal("old-downloads", downloads.Rules[^1].TemplateId);
 

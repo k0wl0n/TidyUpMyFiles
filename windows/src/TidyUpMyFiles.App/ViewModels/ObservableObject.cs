@@ -46,8 +46,8 @@ public interface IEditorHost
 
 public static class FolderPaths
 {
-    /// <summary>How a picked folder is stored in rules.yaml: <c>~</c> for the home folder and <c>/</c> between names, like the Mac app.</summary>
-    public static string Stored(string fullPath) => RuleEngine.Abbreviate(fullPath).Replace('\\', '/');
+    /// <summary>How a picked folder is stored in rules.yaml: <c>~\Downloads</c> inside the home folder, else <c>D:\Photos</c>.</summary>
+    public static string Stored(string fullPath) => RuleEngine.Abbreviate(fullPath);
 
     /// <summary>A plain folder (no <c>{tokens}</c>, not relative), so it can be checked before anything runs.</summary>
     public static bool IsLiteral(string text) =>
@@ -56,7 +56,7 @@ public static class FolderPaths
         && (text == "~" || text.StartsWith("~/", StringComparison.Ordinal) || text.StartsWith(@"~\", StringComparison.Ordinal)
             || Path.IsPathFullyQualified(text));
 
-    /// <summary>The last folder name, for short labels (<c>~/Pictures/Downloads</c> becomes <c>Downloads</c>).</summary>
+    /// <summary>The last folder name, for short labels (<c>~\Pictures\Downloads</c> becomes <c>Downloads</c>).</summary>
     public static string LastName(string path)
     {
         var trimmed = path.TrimEnd('/', '\\');

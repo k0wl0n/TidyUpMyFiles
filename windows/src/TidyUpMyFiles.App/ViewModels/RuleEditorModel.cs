@@ -36,7 +36,7 @@ public sealed class RuleEditorModel : ObservableObject, IEditorHost, IDisposable
         this.model = model;
         this.commit = commit;
         FolderId = folder.Id;
-        FolderPath = folder.Path;
+        FolderPath = folder.DisplayPath;
         RuleId = rule.Id;
         templateId = rule.TemplateId;
         name = rule.Name;
@@ -48,7 +48,7 @@ public sealed class RuleEditorModel : ObservableObject, IEditorHost, IDisposable
         Condition = new ConditionRootModel(rule.Condition, this);
         Actions = new ActionListModel(rule.Actions, this);
         AlsoUseInMenu = new MenuSource(() =>
-            [.. OtherFolders.Select(other => new MenuEntry(other.Path, () => model.CopyRule(Build(), other)))]);
+            [.. OtherFolders.Select(other => new MenuEntry(other.DisplayPath, () => model.CopyRule(Build(), other)))]);
         RunMatchesCommand = new RelayCommand(() => model.Approve(matches));
         RefreshMatches();
     }

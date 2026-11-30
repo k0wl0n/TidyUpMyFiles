@@ -1,3 +1,4 @@
+using TidyUpMyFiles.Core.Engine;
 using TidyUpMyFiles.Core.Model;
 
 namespace TidyUpMyFiles.App.ViewModels;
@@ -14,7 +15,8 @@ public sealed class DestinationFieldsModel : FieldsModel
         bool showsTokenHint, IEditorHost host)
         : base(host)
     {
-        this.destination = destination;
+        // Shown (and saved once edited) with Windows separators; a rule left alone keeps what rules.yaml says.
+        this.destination = PathTools.WithNativeSeparators(destination);
         this.createFolders = createFolders ?? true;
         this.policy = policy ?? ConflictPolicy.Rename;
         ShowsCreateFolders = createFolders is not null;

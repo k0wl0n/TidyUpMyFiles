@@ -24,7 +24,7 @@ public sealed class FolderDetailModel : ObservableObject, IDisposable
         this.model = model;
         this.folder = folder;
         this.commit = commit;
-        path = folder.Path;
+        path = folder.DisplayPath;
         ChooseCommand = new RelayCommand(Choose);
         RunNowCommand = new RelayCommand(() => model.RunNow(this.folder));
         SimulateCommand = new RelayCommand(Simulate, () => !simulating);
@@ -55,7 +55,7 @@ public sealed class FolderDetailModel : ObservableObject, IDisposable
                 return;
             }
 
-            PathError = !FolderPaths.IsLiteral(path) ? "Type a full folder path, like ~/Downloads or D:/Scans."
+            PathError = !FolderPaths.IsLiteral(path) ? @"Type a full folder path, like ~\Downloads or D:\Scans."
                 : model.FolderRefusal(path);
             model.EditsIncomplete = PathError is not null;
             if (PathError is null)
@@ -103,7 +103,7 @@ public sealed class FolderDetailModel : ObservableObject, IDisposable
     public IReadOnlyList<MatchLine> SimulatedLines =>
         [.. simulated.Select(item => new MatchLine(System.IO.Path.GetFileName(item.File), $"{item.RuleName}: {item.Summary}"))];
 
-    public string ReadyMadeTitle => $"Ready-made rules for {folder.Path}";
+    public string ReadyMadeTitle => $"Ready-made rules for {folder.DisplayPath}";
 
     public IReadOnlyList<TemplateCardModel> Gallery => [.. Templates.All.Select(template => new TemplateCardModel(model, template, folder.Path))];
 
@@ -115,7 +115,7 @@ public sealed class FolderDetailModel : ObservableObject, IDisposable
         folder = current;
         if (pathChanged && pathError is null)
         {
-            path = current.Path;
+            path = current.DisplayPath;
         }
 
         OnChanged(string.Empty);

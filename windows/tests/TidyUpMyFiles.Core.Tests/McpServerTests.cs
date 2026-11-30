@@ -164,6 +164,28 @@ public sealed class McpServerTests : SandboxTest
     }
 
     [Fact]
+    public void AddTemplate_OutsideTheDemoHomeIsRefused()
+    {
+        var outside = Path.Combine(Path.GetTempPath(), $"TidyUpOutsideDemo-{Guid.NewGuid()}");
+
+        var refused = CallText(Server(), "add_template", new { template_id = "pdf", folder = outside });
+
+        Assert.True(refused.IsError);
+        Assert.Contains("Demo mode only works inside", refused.Text);
+        Assert.False(File.Exists(rulesFile));
+    }
+
+    [Fact]
+    public void ListRules_ShowsFoldersWithBackslashes()
+    {
+        SaveRules("live");
+        var rules = new RulesStore(rulesFile).Load();
+        new RulesStore(rulesFile).Save(rules with { Folders = [rules.Folders[0] with { Path = "~/Inbox" }] });
+
+        Assert.Contains(@"~\Inbox", CallText(Server(), "list_rules").Text);
+    }
+
+    [Fact]
     public void ListRules_ShowsFoldersAndRuleModes()
     {
         Assert.Contains("No watched folders yet", CallText(Server(), "list_rules").Text);

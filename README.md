@@ -130,6 +130,10 @@ Credential Manager. Removed files go to the Recycle Bin.
   allow scripts.
 - Moving a folder to another drive is not supported yet; copy it instead.
 - A file that another program has open is tried again after its next change, or at the next scheduled check.
+- Paths are shown and saved the Windows way (`~\Downloads`, `D:\Photos`); a rules file from a Mac with
+  `~/Downloads` still works.
+- To try it safely, set `TIDYUP_DEMO_HOME` to a folder in `%TEMP%` first. In demo mode only that folder is
+  used; your real folders can't be watched or used as destinations.
 
 <details>
 <summary>Verify your Windows download</summary>

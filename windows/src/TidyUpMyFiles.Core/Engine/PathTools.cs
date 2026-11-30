@@ -53,6 +53,38 @@ public static class PathTools
         }
     }
 
+    /// <summary>
+    /// The path written the Windows way, with <c>\</c> (rules.yaml may use <c>/</c>, as the Mac app writes it).
+    /// Slashes inside <c>{tokens}</c> stay, since date formats may use them.
+    /// </summary>
+    public static string WithNativeSeparators(string path)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return path;
+        }
+
+        var characters = path.ToCharArray();
+        var tokenDepth = 0;
+        for (var index = 0; index < characters.Length; index++)
+        {
+            switch (characters[index])
+            {
+                case '{':
+                    tokenDepth++;
+                    break;
+                case '}' when tokenDepth > 0:
+                    tokenDepth--;
+                    break;
+                case '/' when tokenDepth == 0:
+                    characters[index] = '\\';
+                    break;
+            }
+        }
+
+        return new string(characters);
+    }
+
     public static string ExpandTilde(string path)
     {
         if (path == "~")

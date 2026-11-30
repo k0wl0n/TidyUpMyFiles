@@ -151,6 +151,9 @@ public sealed record WatchedFolder(
     /// <summary>The folder's real location: <see cref="Path"/> as stored, with <c>~</c> expanded. Use this for anything on disk.</summary>
     public string FullPath => PathTools.ExpandTilde(Path);
 
+    /// <summary><see cref="Path"/> as shown to the person: with <c>\</c> on Windows, whatever rules.yaml says.</summary>
+    public string DisplayPath => PathTools.WithNativeSeparators(Path);
+
     public override int GetHashCode() => HashCode.Combine(Path, Enabled, IncludeSubfolders, Exclude, Rules);
 
     /// <summary>Matches the file name against <see cref="Exclude"/>, ignoring case. Accepts <c>/</c> and <c>\</c> separators.</summary>
@@ -166,38 +169,48 @@ public sealed record RulesConfig(int Version = 1, EquatableList<WatchedFolder>? 
     public EquatableList<WatchedFolder> Folders { get; init; } = Folders ?? EquatableList.Empty<WatchedFolder>();
 
     /// <summary>
-    /// Merges folders listed twice and drops rules that repeat an earlier one exactly (or share its template).
-    /// Also returns how many rules and folders were removed.
+    /// Folders listed more than once, however each is written (<c>~\Downloads</c>, <c>C:/Users/me/Downloads</c>),
+    /// each shown as first written. They are kept as they are, so the person decides which entry to remove.
     /// </summary>
-    public (RulesConfig Config, int Rules, int Folders) RemoveDuplicates()
+    public IReadOnlyList<string> RepeatedFolders()
     {
-        List<WatchedFolder> merged = [];
-        var removedFolders = 0;
+        var firstWritten = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        List<string> repeated = [];
         foreach (var folder in Folders)
         {
-            var path = PathTools.ExpandTilde(folder.Path);
-            var index = merged.FindIndex(existing => PathTools.SamePath(PathTools.ExpandTilde(existing.Path), path));
-            if (index < 0)
+            string canonical;
+            try
             {
-                merged.Add(folder);
+                canonical = PathTools.Canonical(folder.FullPath);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
                 continue;
             }
 
-            merged[index] = merged[index] with { Rules = [.. merged[index].Rules, .. folder.Rules] };
-            removedFolders++;
+            if (!firstWritten.TryAdd(canonical, folder.DisplayPath) && !repeated.Contains(firstWritten[canonical]))
+            {
+                repeated.Add(firstWritten[canonical]);
+            }
         }
 
-        var removedRules = 0;
-        for (var index = 0; index < merged.Count; index++)
+        return repeated;
+    }
+
+    /// <summary>Drops rules that repeat an earlier one in the same folder exactly (or share its template). Also returns how many.</summary>
+    public (RulesConfig Config, int Removed) RemoveDuplicateRules()
+    {
+        var removed = 0;
+        var folders = Folders.Select(folder =>
         {
             List<Rule> kept = [];
-            foreach (var rule in merged[index].Rules)
+            foreach (var rule in folder.Rules)
             {
                 var duplicate = kept.Any(existing =>
                     existing.IsSameRule(rule) || (rule.TemplateId is not null && existing.TemplateId == rule.TemplateId));
                 if (duplicate)
                 {
-                    removedRules++;
+                    removed++;
                 }
                 else
                 {
@@ -205,9 +218,8 @@ public sealed record RulesConfig(int Version = 1, EquatableList<WatchedFolder>? 
                 }
             }
 
-            merged[index] = merged[index] with { Rules = kept.ToArray() };
-        }
-
-        return (this with { Folders = merged.ToArray() }, removedRules, removedFolders);
+            return folder with { Rules = kept.ToArray() };
+        }).ToArray();
+        return (this with { Folders = folders }, removed);
     }
 }

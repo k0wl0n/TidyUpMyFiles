@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using TidyUpMyFiles.Core.Engine;
 using TidyUpMyFiles.Core.Model;
 using TidyUpMyFiles.Core.Storage;
 
@@ -19,13 +20,13 @@ public sealed class FolderRowModel(WatchedFolder folder) : RulesRowModel(folder.
 
     public override Guid? RuleId => null;
 
-    public string Path => folder.Path;
+    public string Path => folder.DisplayPath;
 
     public bool Enabled => folder.Enabled;
 
     public string Glyph => folder.Enabled ? "" : "";
 
-    public string AccessibleName => $"{folder.Path}, folder, {(folder.Enabled ? "watched" : "not watched")}";
+    public string AccessibleName => $"{folder.DisplayPath}, folder, {(folder.Enabled ? "watched" : "not watched")}";
 
     /// <summary>Screen readers read a list item's text from here.</summary>
     public override string ToString() => AccessibleName;
@@ -110,6 +111,10 @@ public sealed class RulesListModel : ObservableObject, IDisposable
         GalleryTargetMenu = new MenuSource(BuildGalleryTargetMenu);
         model.PropertyChanged += OnModelChanged;
         Sync();
+        if (model.FolderToSelect is { } wanted)
+        {
+            SelectFolder(wanted);
+        }
     }
 
     public ObservableCollection<RulesRowModel> Rows { get; } = [];
@@ -129,6 +134,9 @@ public sealed class RulesListModel : ObservableObject, IDisposable
     public MenuSource TemplatesMenu { get; }
 
     public MenuSource GalleryTargetMenu { get; }
+
+    /// <summary>Shown above the folders when rules.yaml lists one twice.</summary>
+    public string? RepeatedFoldersWarning => model.RepeatedFoldersWarning;
 
     public bool HasNoFolders => model.Config.Folders.Count == 0;
 
@@ -183,10 +191,10 @@ public sealed class RulesListModel : ObservableObject, IDisposable
 
     // Gallery (shown when nothing is selected)
 
-    public string GalleryTargetTitle => $"Add to: {galleryTarget ?? "usual folder"}";
+    public string GalleryTargetTitle => $"Add to: {(galleryTarget is null ? "usual folder" : PathTools.WithNativeSeparators(galleryTarget))}";
 
     public string GalleryText => galleryTarget is { } target
-        ? $"Each Add puts the rule in {target}. A rule can be used in as many folders as you like."
+        ? $"Each Add puts the rule in {PathTools.WithNativeSeparators(target)}. A rule can be used in as many folders as you like."
         : "Each rule goes to the folder it's made for. Use “Add to” to put rules in another folder — a rule can be in several folders.";
 
     public IReadOnlyList<TemplateCardModel> Gallery => [.. Templates.All.Select(template => new TemplateCardModel(model, template, galleryTarget))];
@@ -197,7 +205,7 @@ public sealed class RulesListModel : ObservableObject, IDisposable
 
     public void SelectRule(Guid folderId, Guid ruleId) => Select((folderId, ruleId));
 
-    /// <summary>A new rule in the selected folder ("New rule": images to ~/Pictures, in preview mode), then opens it.</summary>
+    /// <summary>A new rule in the selected folder ("New rule": images to ~\Pictures, in preview mode), then opens it.</summary>
     public void AddRule()
     {
         if (SelectedFolder is not { } folder)
@@ -206,7 +214,7 @@ public sealed class RulesListModel : ObservableObject, IDisposable
         }
 
         var rule = new Rule("New rule", new Condition.All([new Condition.Kind(FileKind.Image)]),
-            [new RuleAction.Move("~/Pictures", true, ConflictPolicy.Rename)]);
+            [new RuleAction.Move(@"~\Pictures", true, ConflictPolicy.Rename)]);
         ReplaceFolder(folder with { Rules = [.. folder.Rules, rule] });
         SelectRule(folder.Id, rule.Id);
     }
@@ -227,7 +235,7 @@ public sealed class RulesListModel : ObservableObject, IDisposable
         else
         {
             if (ConfirmRemoveFolder is { } confirm
-                && !confirm($"Stop watching {folder.Path} and remove its {folder.Rules.Count} rule(s)? The files in it stay where they are."))
+                && !confirm($"Stop watching {folder.DisplayPath} and remove its {folder.Rules.Count} rule(s)? The files in it stay where they are."))
             {
                 return;
             }
@@ -319,6 +327,12 @@ public sealed class RulesListModel : ObservableObject, IDisposable
         {
             case nameof(AppModel.Config):
                 Sync();
+                break;
+            case nameof(AppModel.RepeatedFoldersWarning):
+                OnChanged(nameof(RepeatedFoldersWarning));
+                break;
+            case nameof(AppModel.FolderToSelect) when model.FolderToSelect is { } wanted:
+                SelectFolder(wanted);
                 break;
             case nameof(AppModel.Settings):
                 Editor?.Refresh();
@@ -475,7 +489,7 @@ public sealed class RulesListModel : ObservableObject, IDisposable
         if (SelectedFolder is { } folder)
         {
             // Ready-made rules go to the selected folder, whatever their usual folder is.
-            entries.Add(MenuEntry.Header($"Add to {folder.Path}"));
+            entries.Add(MenuEntry.Header($"Add to {folder.DisplayPath}"));
             foreach (var template in Templates.All)
             {
                 var added = model.IsInstalled(template, folder.Path);
@@ -500,7 +514,7 @@ public sealed class RulesListModel : ObservableObject, IDisposable
         {
             entries.Add(MenuEntry.Header("Your folders"));
             entries.AddRange(model.Config.Folders.Select(folder =>
-                new MenuEntry(folder.Path, () => SetGalleryTarget(folder.Path), Checked: galleryTarget == folder.Path)));
+                new MenuEntry(folder.DisplayPath, () => SetGalleryTarget(folder.Path), Checked: galleryTarget == folder.Path)));
         }
 
         entries.Add(MenuEntry.Separator);

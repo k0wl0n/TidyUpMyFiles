@@ -39,7 +39,7 @@ public sealed class ActionListModel : ObservableObject
 
     public void Add()
     {
-        Items.Add(new ActionItemModel(new RuleAction.Move("~/Documents", true, ConflictPolicy.Rename), host) { List = this });
+        Items.Add(new ActionItemModel(new RuleAction.Move(@"~\Documents", true, ConflictPolicy.Rename), host) { List = this });
         Restructured();
     }
 
@@ -176,8 +176,8 @@ public sealed class ActionItemModel : ObservableObject
 
     private static RuleAction DefaultAction(ActionType type) => type switch
     {
-        ActionType.Move => new RuleAction.Move("~/Documents", true, ConflictPolicy.Rename),
-        ActionType.Copy => new RuleAction.Copy("~/Documents", true, ConflictPolicy.Rename),
+        ActionType.Move => new RuleAction.Move(@"~\Documents", true, ConflictPolicy.Rename),
+        ActionType.Copy => new RuleAction.Copy(@"~\Documents", true, ConflictPolicy.Rename),
         ActionType.Rename => new RuleAction.Rename("{date:yyyy-MM-dd} {name}.{ext}", ConflictPolicy.Rename),
         ActionType.AddTags => new RuleAction.AddTags(["Sorted"]),
         ActionType.RemoveTags => new RuleAction.RemoveTags(["Sorted"]),
@@ -186,7 +186,7 @@ public sealed class ActionItemModel : ObservableObject
         ActionType.Open => new RuleAction.Open(),
         ActionType.Archive => new RuleAction.Archive("", ConflictPolicy.Rename),
         ActionType.Extract => new RuleAction.Extract("", ConflictPolicy.Rename),
-        ActionType.Alias => new RuleAction.MakeAlias("~/Desktop"),
+        ActionType.Alias => new RuleAction.MakeAlias(@"~\Desktop"),
         ActionType.Shortcut => new RuleAction.RunShortcut(""),
         _ => new RuleAction.Shell("Write-Output $env:TIDYUP_FILE"),
     };

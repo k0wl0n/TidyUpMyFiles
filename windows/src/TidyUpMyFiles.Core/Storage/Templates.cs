@@ -12,12 +12,17 @@ public static class Templates
     public static IReadOnlyList<Template> All => [.. Catalog().Select(template => template with { Rule = template.Rule with { TemplateId = template.Id } })];
 
     /// <summary>Windows calls the folder Videos, the Mac calls it Movies.</summary>
-    private static string VideosDestination => OperatingSystem.IsWindows() ? "~/Videos/Downloads" : "~/Movies/Downloads";
+    private static string VideosDestination => OperatingSystem.IsWindows() ? Native("~/Videos/Downloads") : "~/Movies/Downloads";
+
+    private static string Downloads => Native("~/Downloads");
+
+    /// <summary>The catalog is written with <c>/</c> like the Mac's; Windows stores and shows <c>\</c>.</summary>
+    private static string Native(string path) => PathTools.WithNativeSeparators(path);
 
     /// <summary>A Downloads rule that sends one kind of file to its own folder.</summary>
     private static Template SortByKind(string id, string title, FileKind kind, string destination) =>
-        new(id, title, $"{kind.Title()} files in Downloads → {destination}", "~/Downloads",
-            new Rule(title, new Condition.Kind(kind), [new RuleAction.Move(destination, true, ConflictPolicy.Rename)]));
+        new(id, title, $"{kind.Title()} files in Downloads → {Native(destination)}", Downloads,
+            new Rule(title, new Condition.Kind(kind), [new RuleAction.Move(Native(destination), true, ConflictPolicy.Rename)]));
 
     /// <summary>
     /// In priority order: rules higher up win when several match, so duplicates go before anything is
@@ -32,12 +37,12 @@ public static class Templates
         [
             new("duplicates", "Duplicate downloads",
                 "Exact copies of a file already in Downloads → Trash (the earliest copy stays)",
-                "~/Downloads",
+                Downloads,
                 new Rule("Duplicate downloads",
                     new Condition.All([new Condition.Duplicate(true), new Condition.IsFolder(false)]),
                     [new RuleAction.Trash()])),
             new("screenshots", "Screenshots",
-                $"Screenshots in {screenshotFolder} (where your {savedBy} saves them) → ~/Pictures/Screenshots/year-month",
+                $"Screenshots in {screenshotFolder} (where your {savedBy} saves them) → {Native("~/Pictures/Screenshots/year-month")}",
                 screenshotFolder,
                 new Rule("Screenshots",
                     new Condition.All([
@@ -47,22 +52,22 @@ public static class Templates
                         ]),
                         new Condition.Kind(FileKind.Image),
                     ]),
-                    [new RuleAction.Move("~/Pictures/Screenshots/{added.year}-{added.month}", true, ConflictPolicy.Rename)])),
+                    [new RuleAction.Move(Native("~/Pictures/Screenshots/{added.year}-{added.month}"), true, ConflictPolicy.Rename)])),
             new("old-installers", "Old installers",
                 ".dmg, .pkg, .exe, .msi and .msix in Downloads older than 7 days → Trash",
-                "~/Downloads",
+                Downloads,
                 new Rule("Old installers",
                     new Condition.All([
                         new Condition.FileExtension(["dmg", "pkg", "exe", "msi", "msix"]),
                         new Condition.AgeDays(new NumberMatch { GreaterThan = 7 }),
                     ]),
                     [new RuleAction.Trash()])),
-            new("images", "Images", "Images in Downloads → ~/Pictures/Downloads", "~/Downloads",
+            new("images", "Images", $"Images in Downloads → {Native("~/Pictures/Downloads")}", Downloads,
                 new Rule("Images", new Condition.Kind(FileKind.Image),
-                    [new RuleAction.Move("~/Pictures/Downloads", true, ConflictPolicy.Rename)])),
-            new("pdf", "PDF files", "PDFs in Downloads → ~/Documents/PDF", "~/Downloads",
+                    [new RuleAction.Move(Native("~/Pictures/Downloads"), true, ConflictPolicy.Rename)])),
+            new("pdf", "PDF files", $"PDFs in Downloads → {Native("~/Documents/PDF")}", Downloads,
                 new Rule("PDF files", new Condition.Kind(FileKind.Pdf),
-                    [new RuleAction.Move("~/Documents/PDF", true, ConflictPolicy.Rename)])),
+                    [new RuleAction.Move(Native("~/Documents/PDF"), true, ConflictPolicy.Rename)])),
             SortByKind("documents", "Word & text documents", FileKind.Document, "~/Documents/Docs"),
             SortByKind("spreadsheets", "Spreadsheets", FileKind.Spreadsheet, "~/Documents/Spreadsheets"),
             SortByKind("presentations", "Presentations", FileKind.Presentation, "~/Documents/Presentations"),
@@ -71,16 +76,16 @@ public static class Templates
             SortByKind("code", "Code & data files", FileKind.Code, "~/Documents/Code & Data"),
             SortByKind("ebooks", "E-books", FileKind.Ebook, "~/Documents/Books"),
             SortByKind("fonts", "Fonts", FileKind.Font, "~/Documents/Fonts"),
-            new("archives", "Archives", ".zip, .tar.gz and .7z in Downloads → ~/Downloads/Archives", "~/Downloads",
+            new("archives", "Archives", $".zip, .tar.gz and .7z in Downloads → {Native("~/Downloads/Archives")}", Downloads,
                 new Rule("Archives",
                     new Condition.All([new Condition.FileExtension(["zip", "tar.gz", "tgz", "7z"]), new Condition.IsFolder(false)]),
-                    [new RuleAction.Move("~/Downloads/Archives", true, ConflictPolicy.Rename)])),
+                    [new RuleAction.Move(Native("~/Downloads/Archives"), true, ConflictPolicy.Rename)])),
             new("old-downloads", "Everything else, after 30 days",
-                "Files nothing above recognises, older than 30 days → ~/Archive/Downloads/year-month",
-                "~/Downloads",
+                $"Files nothing above recognises, older than 30 days → {Native("~/Archive/Downloads/year-month")}",
+                Downloads,
                 new Rule("Old downloads",
                     new Condition.All([new Condition.IsFolder(false), new Condition.AgeDays(new NumberMatch { GreaterThan = 30 })]),
-                    [new RuleAction.Move("~/Archive/Downloads/{added.year}-{added.month}", true, ConflictPolicy.Rename)])),
+                    [new RuleAction.Move(Native("~/Archive/Downloads/{added.year}-{added.month}"), true, ConflictPolicy.Rename)])),
         ];
     }
 
@@ -116,7 +121,7 @@ public static class Templates
             var rules = config.Folders[folder].Rules.Select(rule =>
             {
                 var recognised = rule.TemplateId is null && rule.Name == template.Rule.Name
-                    && ((rule.Condition.Equals(template.Rule.Condition) && rule.Actions.Equals(template.Rule.Actions))
+                    && ((rule.Condition.Equals(template.Rule.Condition) && SameActions(rule.Actions, template.Rule.Actions))
                         || IsPreviousVersion(rule, template.Id));
                 if (!recognised)
                 {
@@ -137,7 +142,8 @@ public static class Templates
     {
         var index = FolderIndex(folderPath ?? template.FolderPath, config);
         return index >= 0
-            && config.Folders[index].Rules.Any(rule => rule.TemplateId == template.Id || rule.IsSameRule(template.Rule)
+            && config.Folders[index].Rules.Any(rule => rule.TemplateId == template.Id
+                || (rule.IsSameRule(template.Rule with { Actions = rule.Actions }) && SameActions(rule.Actions, template.Rule.Actions))
                 || (rule.TemplateId is null && rule.Name == template.Rule.Name && IsPreviousVersion(rule, template.Id)));
     }
 
@@ -200,7 +206,14 @@ public static class Templates
     }
 
     private static bool IsPreviousVersion(Rule rule, string templateId) =>
-        PreviousVersions(templateId).Any(old => old.Condition.Equals(rule.Condition) && old.Actions.Equals(rule.Actions));
+        PreviousVersions(templateId).Any(old => old.Condition.Equals(rule.Condition) && SameActions(old.Actions, rule.Actions));
+
+    /// <summary>Equal actions, reading <c>~/Documents/PDF</c> (from the Mac or an older version) the same as <c>~\Documents\PDF</c>.</summary>
+    private static bool SameActions(EquatableList<RuleAction> first, EquatableList<RuleAction> second) =>
+        WithNativeSeparators(first).Equals(WithNativeSeparators(second));
+
+    private static EquatableList<RuleAction> WithNativeSeparators(EquatableList<RuleAction> actions) =>
+        [.. actions.Select(action => action is RuleAction.Move move ? move with { Destination = Native(move.Destination) } : action)];
 
     /// <summary>
     /// Brings untouched ready-made rules up to date (keeping their on/off and preview/live choice).
@@ -276,5 +289,5 @@ public static class ScreenshotLocation
     public static string FolderPath =>
         Environment.GetEnvironmentVariable("TIDYUP_SCREENSHOT_FOLDER") is { Length: > 0 } overridden
             ? overridden
-            : OperatingSystem.IsWindows() ? "~/Pictures/Screenshots" : "~/Desktop";
+            : OperatingSystem.IsWindows() ? @"~\Pictures\Screenshots" : "~/Desktop";
 }

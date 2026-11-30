@@ -242,7 +242,7 @@ public static class Commands
         var organizer = new Organizer(config, new SettingsStore().Load(), store, AppPaths.DefaultTrash(), new SystemOpener());
         foreach (var folder in SelectFolders(config, arguments.Folder))
         {
-            output.WriteLine($"== {folder.Path}");
+            output.WriteLine($"== {folder.DisplayPath}");
             if (arguments.Command == "sim")
             {
                 PrintSimulation(organizer, folder, output);

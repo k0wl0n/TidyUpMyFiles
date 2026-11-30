@@ -275,7 +275,7 @@ public sealed class McpServer(Func<Organizer> organizerFactory, RulesStore rules
         var found = config.Folders.Where(folder => SamePath(folder, filter)).ToList();
         return found.Count > 0
             ? found
-            : throw new ToolException($"{filter} is not a watched folder. Watched: {string.Join(", ", config.Folders.Select(folder => folder.Path))}");
+            : throw new ToolException($"{filter} is not a watched folder. Watched: {string.Join(", ", config.Folders.Select(folder => folder.DisplayPath))}");
     }
 
     private static bool SamePath(WatchedFolder folder, string text) => PathTools.SamePath(folder.FullPath, PathTools.ExpandTilde(text));
@@ -290,7 +290,7 @@ public sealed class McpServer(Func<Organizer> organizerFactory, RulesStore rules
 
         return string.Join("\n", config.Folders.Select(folder =>
         {
-            var lines = new List<string> { $"{folder.Path}{(folder.Enabled ? "" : " (not watched)")}" };
+            var lines = new List<string> { $"{folder.DisplayPath}{(folder.Enabled ? "" : " (not watched)")}" };
             lines.AddRange(folder.Rules.Select((rule, index) =>
                 $"  {index + 1}. {rule.Name} — {(rule.Enabled ? "on" : "off")}, {(rule.Mode == RuleMode.Live ? "live" : "preview")}"));
             if (folder.Rules.Count == 0)
@@ -307,7 +307,7 @@ public sealed class McpServer(Func<Organizer> organizerFactory, RulesStore rules
         var config = rules.Load();
         return string.Join("\n", Templates.All.Select(template =>
         {
-            var used = config.Folders.Where(folder => Templates.IsInstalled(template, config, folder.Path)).Select(folder => folder.Path).ToList();
+            var used = config.Folders.Where(folder => Templates.IsInstalled(template, config, folder.Path)).Select(folder => folder.DisplayPath).ToList();
             return $"{template.Id}: {template.Title} — {template.Detail}" + (used.Count == 0 ? "" : $" [in {string.Join(", ", used)}]");
         }));
     }
@@ -320,7 +320,7 @@ public sealed class McpServer(Func<Organizer> organizerFactory, RulesStore rules
         {
             var previews = organizer.Simulate(watched, reportProgress: false);
             var lines = previews.Select(item => $"  {Path.GetFileName(item.File)}: [{item.RuleName}] {item.Summary}").ToList();
-            return string.Join("\n", new[] { $"{watched.Path} — {previews.Count} item(s), nothing changed" }
+            return string.Join("\n", new[] { $"{watched.DisplayPath} — {previews.Count} item(s), nothing changed" }
                 .Concat(lines.Count == 0 ? ["  nothing to do"] : lines));
         }));
     }
@@ -332,7 +332,7 @@ public sealed class McpServer(Func<Organizer> organizerFactory, RulesStore rules
         return string.Join("\n", FoldersMatching(config, folder).Select(watched =>
         {
             var result = organizer.Process(organizer.Candidates(watched), watched, "mcp", includePreview, reportProgress: false);
-            var lines = new List<string> { watched.Path };
+            var lines = new List<string> { watched.DisplayPath };
             lines.AddRange(result.Records.Select(record => "  " + Describe(record)));
             lines.AddRange(result.Previews.Select(item =>
                 $"  preview only (not done): {Path.GetFileName(item.File)}: [{item.RuleName}] {item.Summary}"));
@@ -375,9 +375,11 @@ public sealed class McpServer(Func<Organizer> organizerFactory, RulesStore rules
     {
         var template = Templates.All.FirstOrDefault(entry => entry.Id == id)
             ?? throw new ToolException($"Unknown ready-made rule \"{id}\". Known: {string.Join(", ", Templates.All.Select(entry => entry.Id))}");
-        if (folder is not null && !organizerFactory().Guardrail.IsAllowed(PathTools.ExpandTilde(folder)))
+        if (folder is not null && organizerFactory().Guardrail.Refusal(PathTools.ExpandTilde(folder)) is { } refusal)
         {
-            throw new ToolException($"{folder} is off-limits: system folders, AppData, .git folders and app folders are never touched.");
+            throw new ToolException(refusal.Kind == SafetyRefusalKind.OutsideDemoHome
+                ? $"{refusal.Message}."
+                : $"{folder} is off-limits: system folders, AppData, .git folders and app folders are never touched.");
         }
 
         var config = rules.Load();
@@ -412,7 +414,7 @@ public sealed class McpServer(Func<Organizer> organizerFactory, RulesStore rules
         if (ruleIndex < 0)
         {
             throw new ToolException(
-                $"{watchedFolder.Path} has no rule named \"{rule}\". Rules: {string.Join(", ", watchedFolder.Rules.Select(candidate => candidate.Name))}");
+                $"{watchedFolder.DisplayPath} has no rule named \"{rule}\". Rules: {string.Join(", ", watchedFolder.Rules.Select(candidate => candidate.Name))}");
         }
 
         var changedRules = watchedFolder.Rules.ToArray();
@@ -423,8 +425,8 @@ public sealed class McpServer(Func<Organizer> organizerFactory, RulesStore rules
 
         var name = changedRules[ruleIndex].Name;
         return newMode == RuleMode.Live
-            ? $"\"{name}\" in {watchedFolder.Path} is now live: it tidies new files by itself. Every step can be undone."
-            : $"\"{name}\" in {watchedFolder.Path} is back in preview: it only lists what it would do.";
+            ? $"\"{name}\" in {watchedFolder.DisplayPath} is now live: it tidies new files by itself. Every step can be undone."
+            : $"\"{name}\" in {watchedFolder.DisplayPath} is back in preview: it only lists what it would do.";
     }
 
     private static string Describe(ActivityRecord record)

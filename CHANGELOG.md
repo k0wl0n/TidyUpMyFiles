@@ -15,6 +15,12 @@ Each release's notes on [GitHub Releases](../../releases) are generated from the
 - Rules files are shared with the Mac. Shortcuts steps are skipped on Windows, shell steps use PowerShell
   (`$env:TIDYUP_FILE`), colour labels show only inside TidyUpMyFiles, and tags appear in Explorer's Tags column.
 - A drive without a Recycle Bin fails the Trash step instead of deleting anything.
+- Demo mode (`TIDYUP_DEMO_HOME`) only works inside its demo folder: real folders can't be watched or used as
+  destinations there.
+- Paths are shown and saved the Windows way (`~\Downloads`, `D:\Photos`), ready-made rules included. Rules
+  files from a Mac with `/` still load unchanged.
+- Watching a folder that is already watched selects it instead of adding it twice; a rules file that lists a
+  folder twice shows a warning instead of being merged quietly.
 
 ### Changed
 

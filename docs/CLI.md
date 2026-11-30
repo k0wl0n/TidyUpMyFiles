@@ -29,8 +29,9 @@ In PowerShell, set them with `$env:` (they last for that window only):
 
 ```powershell
 $env:TIDYUP_DEMO_HOME = "$env:TEMP\tidyup-demo"
-tidyup.exe sim ~/Downloads
+tidyup.exe sim ~\Downloads
 ```
 
-On Windows `~` is `%USERPROFILE%`, and both `/` and `\` work in paths. `tidyup validate` also lists the
+On Windows `~` is `%USERPROFILE%`, and both `/` and `\` work in paths; output shows them with `\`. With
+`TIDYUP_DEMO_HOME` set, only folders inside the demo folder are used. `tidyup validate` also lists the
 Mac-only parts of a rules file (`/Users/...` folders and `shortcut` steps), which are skipped.

@@ -161,7 +161,7 @@ public sealed class RuleEngine(DateTimeOffset now, TimeZoneInfo timeZone)
         return steps;
     }
 
-    /// <summary>Shows the home folder as <c>~</c>.</summary>
+    /// <summary>Shows the home folder as <c>~</c>, with Windows separators.</summary>
     public static string Abbreviate(string path)
     {
         var home = PathTools.HomeDirectory.TrimEnd('\\', '/');
@@ -172,7 +172,7 @@ public sealed class RuleEngine(DateTimeOffset now, TimeZoneInfo timeZone)
         var isInsideHome = path.Length > home.Length
             && path.StartsWith(home, StringComparison.OrdinalIgnoreCase)
             && path[home.Length] is '\\' or '/';
-        return isInsideHome ? "~" + path[home.Length..] : path;
+        return PathTools.WithNativeSeparators(isInsideHome ? "~" + path[home.Length..] : path);
     }
 
     /// <summary><c>project-backup.tar.gz</c> becomes <c>project-backup</c> (the folder an archive is unpacked into).</summary>

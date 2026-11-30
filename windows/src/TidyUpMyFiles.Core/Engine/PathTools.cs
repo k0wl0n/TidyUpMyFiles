@@ -29,11 +29,13 @@ public static class PathTools
     public static bool IsDemoHome =>
         !string.Equals(NormalizedFullPath(HomeDirectory), NormalizedFullPath(RealUserProfile), StringComparison.OrdinalIgnoreCase);
 
-    private static string NormalizedFullPath(string path) => Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar);
+    private static string NormalizedFullPath(string path) =>
+        Path.GetFullPath(StripDevicePrefix(path)).TrimEnd(Path.DirectorySeparatorChar);
 
     /// <summary>
-    /// True for a demo home that is fully qualified and strictly inside the temp folder (links resolved).
-    /// Only such a home may skip the real-profile AppData rule, because %TEMP% itself lies in AppData.
+    /// True for a demo home that is fully qualified and strictly inside the real profile's <c>AppData\Local\Temp</c>
+    /// (links resolved). Only such a home may skip the real-profile AppData rule, because that folder lies in AppData.
+    /// The known-folder API is used, not TMP/TEMP, which anyone can point at AppData itself.
     /// </summary>
     public static bool IsDemoHomeInsideTemp
     {
@@ -44,7 +46,8 @@ public static class PathTools
                 return false;
             }
 
-            var temp = RealPath(Path.GetTempPath());
+            var temp = RealPath(Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Temp"));
             var home = RealPath(HomeDirectory);
             return !string.Equals(home, temp, StringComparison.OrdinalIgnoreCase) && IsInside(home, temp);
         }

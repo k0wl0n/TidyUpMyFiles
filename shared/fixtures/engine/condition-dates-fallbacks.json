@@ -1,0 +1,30 @@
+{
+  "note": "no added/taken date: added and taken fall back to created; no last-opened date never matches",
+  "now": "2026-01-01T00:00:00Z",
+  "timeZone": "UTC",
+  "facts": {
+    "path": "~/Downloads/Report Final.pdf",
+    "size": 5000,
+    "created": "2025-12-22T00:00:00Z",
+    "modified": "2025-12-30T12:00:00Z"
+  },
+  "rulesYaml": "version: 1\nfolders:\n  - path: ~/Downloads\n    rules:\n      - name: added_uses_created\n        continue_matching: true\n        when: { added: { older_than_days: 9, newer_than_days: 11 } }\n        do:\n          - add_tags: [hit]\n      - name: taken_uses_created\n        continue_matching: true\n        when: { taken: { older_than_days: 9, newer_than_days: 11 } }\n        do:\n          - add_tags: [hit]\n      - name: last_opened_missing\n        continue_matching: true\n        when: { last_opened: { older_than_days: 0 } }\n        do:\n          - add_tags: [hit]\n",
+  "expected": [
+    {
+      "rule": "added_uses_created",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    },
+    {
+      "rule": "taken_uses_created",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    }
+  ]
+}

@@ -7,6 +7,8 @@ Each release's notes on [GitHub Releases](../../releases) are generated from the
 
 ### Changed
 
+- `before` and `after` dates in rules are now read in the time zone the engine runs with, so the same rule
+  gives the same answer on every machine.
 - `.exe`, `.msi`, `.msix`, `.appx` and `.appinstaller` files now count as installers, so a rules file shared
   with Windows sorts them the same way.
 - New look in plain macOS grays that follows the system's light or dark mode, with colour only for

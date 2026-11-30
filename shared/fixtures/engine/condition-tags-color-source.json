@@ -1,0 +1,72 @@
+{
+  "note": "",
+  "now": "2026-01-01T00:00:00Z",
+  "timeZone": "UTC",
+  "facts": {
+    "path": "~/Downloads/Report Final.pdf",
+    "size": 5000,
+    "created": "2025-12-22T00:00:00Z",
+    "modified": "2025-12-30T12:00:00Z",
+    "added": "2025-12-22T00:00:00Z",
+    "tags": [
+      "Work",
+      "Urgent"
+    ],
+    "colorLabel": "red",
+    "sourceURLs": [
+      "https://github.com/a/b.zip",
+      "https://example.com/page"
+    ]
+  },
+  "rulesYaml": "version: 1\nfolders:\n  - path: ~/Downloads\n    rules:\n      - name: tag_shorthand\n        continue_matching: true\n        when: { tag: work }\n        do:\n          - add_tags: [hit]\n      - name: has_and_lacks\n        continue_matching: true\n        when: { tag: { has: URGENT, lacks: Done } }\n        do:\n          - add_tags: [hit]\n      - name: lacks_present\n        continue_matching: true\n        when: { tag: { lacks: work } }\n        do:\n          - add_tags: [hit]\n      - name: has_missing\n        continue_matching: true\n        when: { tag: { has: Home } }\n        do:\n          - add_tags: [hit]\n      - name: color_red\n        continue_matching: true\n        when: { color: red }\n        do:\n          - add_tags: [hit]\n      - name: color_number\n        continue_matching: true\n        when: { color: 6 }\n        do:\n          - add_tags: [hit]\n      - name: color_blue\n        continue_matching: true\n        when: { color: blue }\n        do:\n          - add_tags: [hit]\n      - name: source_any_url\n        continue_matching: true\n        when: { source_url: { contains: \"github.com\" } }\n        do:\n          - add_tags: [hit]\n      - name: source_second_url\n        continue_matching: true\n        when: { source_url: { regex: \"example\\\\.com\" } }\n        do:\n          - add_tags: [hit]\n      - name: source_none\n        continue_matching: true\n        when: { source_url: { contains: \"gitlab\" } }\n        do:\n          - add_tags: [hit]\n",
+  "expected": [
+    {
+      "rule": "tag_shorthand",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    },
+    {
+      "rule": "has_and_lacks",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    },
+    {
+      "rule": "color_red",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    },
+    {
+      "rule": "color_number",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    },
+    {
+      "rule": "source_any_url",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    },
+    {
+      "rule": "source_second_url",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    }
+  ]
+}

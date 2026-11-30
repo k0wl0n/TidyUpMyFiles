@@ -63,9 +63,9 @@ public struct RuleEngine: Sendable {
             }
         case .kind(let kind): return facts.kind == kind
         case .size(let match): return match.matches(Double(facts.size))
-        case .created(let match): return match.matches(facts.created, now: now)
-        case .modified(let match): return match.matches(facts.modified, now: now)
-        case .added(let match): return match.matches(facts.added ?? facts.created, now: now)
+        case .created(let match): return match.matches(facts.created, now: now, timeZone: renderer.timeZone)
+        case .modified(let match): return match.matches(facts.modified, now: now, timeZone: renderer.timeZone)
+        case .added(let match): return match.matches(facts.added ?? facts.created, now: now, timeZone: renderer.timeZone)
         case .ageDays(let match):
             guard let reference = facts.ageReferenceDate else { return false }
             return match.matches(now.timeIntervalSince(reference) / 86_400)
@@ -75,8 +75,8 @@ public struct RuleEngine: Sendable {
         case .isFolder(let expected): return facts.isDirectory == expected
         case .duplicate(let expected): return (facts.duplicateOf != nil) == expected
         case .contents(let match): return facts.textContent.map(match.matches) ?? false
-        case .taken(let match): return match.matches(facts.taken ?? facts.created, now: now)
-        case .lastOpened(let match): return match.matches(facts.lastOpened, now: now)
+        case .taken(let match): return match.matches(facts.taken ?? facts.created, now: now, timeZone: renderer.timeZone)
+        case .lastOpened(let match): return match.matches(facts.lastOpened, now: now, timeZone: renderer.timeZone)
         case .isEmpty(let expected): return facts.isEmpty == expected
         }
     }

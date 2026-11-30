@@ -1,0 +1,79 @@
+{
+  "note": "name tests: case folding, regex, glob",
+  "now": "2026-01-01T00:00:00Z",
+  "timeZone": "UTC",
+  "facts": {
+    "path": "~/Downloads/Report Final.pdf",
+    "size": 5000,
+    "created": "2025-12-22T00:00:00Z",
+    "modified": "2025-12-30T12:00:00Z",
+    "added": "2025-12-22T00:00:00Z"
+  },
+  "rulesYaml": "version: 1\nfolders:\n  - path: ~/Downloads\n    rules:\n      - name: contains\n        continue_matching: true\n        when: { name: { contains: \"FINAL\" } }\n        do:\n          - add_tags: [hit]\n      - name: starts_with\n        continue_matching: true\n        when: { name: { starts_with: \"report\" } }\n        do:\n          - add_tags: [hit]\n      - name: ends_with\n        continue_matching: true\n        when: { name: { ends_with: \".PDF\" } }\n        do:\n          - add_tags: [hit]\n      - name: equals\n        continue_matching: true\n        when: { name: { equals: \"report final.pdf\" } }\n        do:\n          - add_tags: [hit]\n      - name: regex\n        continue_matching: true\n        when: { name: { regex: '^report\\s\\w+\\.pdf$' } }\n        do:\n          - add_tags: [hit]\n      - name: glob\n        continue_matching: true\n        when: { name: { glob: \"*.PDF\" } }\n        do:\n          - add_tags: [hit]\n      - name: glob_question\n        continue_matching: true\n        when: { name: { glob: \"Report?Final.pdf\" } }\n        do:\n          - add_tags: [hit]\n      - name: plain_text\n        continue_matching: true\n        when: { name: final }\n        do:\n          - add_tags: [hit]\n      - name: case_sensitive_contains\n        continue_matching: true\n        when: { name: { contains: \"final\", case_sensitive: true } }\n        do:\n          - add_tags: [hit]\n      - name: case_sensitive_glob\n        continue_matching: true\n        when: { name: { glob: \"report*\", case_sensitive: true } }\n        do:\n          - add_tags: [hit]\n      - name: case_sensitive_regex\n        continue_matching: true\n        when: { name: { regex: \"^report\", case_sensitive: true } }\n        do:\n          - add_tags: [hit]\n      - name: invalid_regex\n        continue_matching: true\n        when: { name: { regex: \"[\" } }\n        do:\n          - add_tags: [hit]\n      - name: all_fields_must_hold\n        continue_matching: true\n        when: { name: { contains: \"report\", ends_with: \".png\" } }\n        do:\n          - add_tags: [hit]\n",
+  "expected": [
+    {
+      "rule": "contains",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    },
+    {
+      "rule": "starts_with",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    },
+    {
+      "rule": "ends_with",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    },
+    {
+      "rule": "equals",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    },
+    {
+      "rule": "regex",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    },
+    {
+      "rule": "glob",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    },
+    {
+      "rule": "glob_question",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    },
+    {
+      "rule": "plain_text",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    }
+  ]
+}

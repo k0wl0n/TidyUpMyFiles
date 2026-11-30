@@ -1,11 +1,12 @@
 namespace TidyUpMyFiles.Core.Model;
 
-/// <summary>Shell-style pattern matching (<c>*</c>, <c>?</c>, <c>[abc]</c>), case-insensitive.</summary>
+/// <summary>Shell-style pattern matching (<c>*</c>, <c>?</c>, <c>[abc]</c>); case-insensitive unless asked otherwise.</summary>
 internal static class Glob
 {
-    public static bool IsMatch(string pattern, string text) => Match(pattern, 0, text, 0);
+    public static bool IsMatch(string pattern, string text, bool ignoreCase = true) =>
+        Match(pattern, 0, text, 0, ignoreCase);
 
-    private static bool Match(string pattern, int p, string text, int t)
+    private static bool Match(string pattern, int p, string text, int t, bool ignoreCase)
     {
         while (p < pattern.Length)
         {
@@ -22,7 +23,7 @@ internal static class Glob
                     }
                     for (var start = t; start <= text.Length; start++)
                     {
-                        if (Match(pattern, p, text, start))
+                        if (Match(pattern, p, text, start, ignoreCase))
                         {
                             return true;
                         }
@@ -36,7 +37,7 @@ internal static class Glob
                     p++;
                     t++;
                     break;
-                case '[' when TryMatchSet(pattern, p, text, t, out var matched, out var next):
+                case '[' when TryMatchSet(pattern, p, text, t, ignoreCase, out var matched, out var next):
                     if (!matched)
                     {
                         return false;
@@ -45,7 +46,7 @@ internal static class Glob
                     t++;
                     break;
                 default:
-                    if (t >= text.Length || !SameCharacter(pattern[p], text[t]))
+                    if (t >= text.Length || !SameCharacter(pattern[p], text[t], ignoreCase))
                     {
                         return false;
                     }
@@ -57,7 +58,7 @@ internal static class Glob
         return t == text.Length;
     }
 
-    private static bool TryMatchSet(string pattern, int open, string text, int t, out bool matched, out int next)
+    private static bool TryMatchSet(string pattern, int open, string text, int t, bool ignoreCase, out bool matched, out int next)
     {
         matched = false;
         next = open;
@@ -78,15 +79,15 @@ internal static class Glob
         {
             if (index + 2 < close && pattern[index + 1] == '-')
             {
-                var low = char.ToLowerInvariant(pattern[index]);
-                var high = char.ToLowerInvariant(pattern[index + 2]);
-                var c = char.ToLowerInvariant(text[t]);
+                var low = Fold(pattern[index], ignoreCase);
+                var high = Fold(pattern[index + 2], ignoreCase);
+                var c = Fold(text[t], ignoreCase);
                 inSet |= c >= low && c <= high;
                 index += 3;
             }
             else
             {
-                inSet |= SameCharacter(pattern[index], text[t]);
+                inSet |= SameCharacter(pattern[index], text[t], ignoreCase);
                 index++;
             }
         }
@@ -95,5 +96,7 @@ internal static class Glob
         return true;
     }
 
-    private static bool SameCharacter(char a, char b) => char.ToLowerInvariant(a) == char.ToLowerInvariant(b);
+    private static bool SameCharacter(char a, char b, bool ignoreCase) => Fold(a, ignoreCase) == Fold(b, ignoreCase);
+
+    private static char Fold(char character, bool ignoreCase) => ignoreCase ? char.ToLowerInvariant(character) : character;
 }

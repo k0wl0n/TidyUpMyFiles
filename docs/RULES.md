@@ -97,3 +97,6 @@ Group conditions with `all` (AND), `any` (OR) and `not`, nested as deep as you l
 `{name}`, `{ext}`, `{kind}`, `{counter}`, `{date:FORMAT}`, `{created:FORMAT}`, `{modified:FORMAT}`,
 `{added:FORMAT}`, `{taken:FORMAT}` (Unicode date patterns such as `yyyy-MM-dd`), and
 `{date|created|modified|added|taken}.{year|month|day|monthname}`.
+
+Month and weekday names are always English, so a rules file gives the same folder and file names on a Mac
+and on Windows. Pattern letters for week numbers, eras and time zones are not supported on Windows.

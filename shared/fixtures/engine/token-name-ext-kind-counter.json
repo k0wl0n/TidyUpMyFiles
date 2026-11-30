@@ -1,0 +1,24 @@
+{
+  "note": "",
+  "now": "2026-01-01T00:00:00Z",
+  "timeZone": "UTC",
+  "facts": {
+    "path": "~/Downloads/Report Final.pdf",
+    "size": 5000,
+    "created": "2025-12-22T00:00:00Z",
+    "modified": "2025-12-30T12:00:00Z",
+    "added": "2025-12-22T00:00:00Z"
+  },
+  "rulesYaml": "version: 1\nfolders:\n  - path: ~/Downloads\n    rules:\n      - name: R\n        when: { all: [] }\n        do:\n          - rename: \"{name}-{kind}-{counter}.{ext}\"\n",
+  "expected": [
+    {
+      "rule": "R",
+      "steps": [
+        {
+          "verb": "rename",
+          "target": "~/Downloads/Report Final-pdf-1.pdf"
+        }
+      ]
+    }
+  ]
+}

@@ -85,13 +85,15 @@ public struct DateMatch: Equatable, Sendable {
         self.newerThanDays = newerThanDays
     }
 
-    public func matches(_ date: Date?, now: Date) -> Bool {
+    /// Days are read in `timeZone` (the engine's, so a rule gives the same answer wherever it runs).
+    public func matches(_ date: Date?, now: Date, timeZone: TimeZone = .current) -> Bool {
         guard let date else { return false }
         if let before {
-            guard let limit = DateMatch.parseDay(before), date < limit else { return false }
+            guard let limit = DateMatch.parseDay(before, timeZone: timeZone), date < limit else { return false }
         }
         if let after {
-            guard let limit = DateMatch.parseDay(after), date >= limit.addingTimeInterval(86_400) else { return false }
+            guard let limit = DateMatch.parseDay(after, timeZone: timeZone),
+                  date >= limit.addingTimeInterval(86_400) else { return false }
         }
         let ageDays = now.timeIntervalSince(date) / 86_400
         if let olderThanDays, !(ageDays > olderThanDays) { return false }
@@ -99,9 +101,10 @@ public struct DateMatch: Equatable, Sendable {
         return true
     }
 
-    static func parseDay(_ text: String) -> Date? {
+    static func parseDay(_ text: String, timeZone: TimeZone = .current) -> Date? {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = timeZone
         formatter.dateFormat = "yyyy-MM-dd"
         return formatter.date(from: text)
     }

@@ -1,0 +1,59 @@
+{
+  "note": "copy, archive, extract and alias targets; the actions after trash are dropped",
+  "now": "2026-01-01T00:00:00Z",
+  "timeZone": "UTC",
+  "facts": {
+    "path": "~/Downloads/backup.tar.gz",
+    "size": 5000,
+    "created": "2025-12-22T00:00:00Z",
+    "modified": "2025-12-30T12:00:00Z",
+    "added": "2025-12-22T00:00:00Z"
+  },
+  "rulesYaml": "version: 1\nfolders:\n  - path: ~/Downloads\n    rules:\n      - name: All\n        when: { all: [] }\n        do:\n          - copy: ~/Backup/{added.year}\n          - archive: true\n          - archive: Zips\n          - extract: true\n          - extract: ~/Unpacked\n          - alias: ~/Desktop/Links\n          - add_tags: [a]\n          - remove_tags: [a]\n          - set_color: red\n          - open: true\n          - trash: true\n          - open: true\n",
+  "expected": [
+    {
+      "rule": "All",
+      "steps": [
+        {
+          "verb": "copy",
+          "target": "~/Backup/2025/backup.tar.gz"
+        },
+        {
+          "verb": "archive",
+          "target": "~/Downloads/backup.tar.gz.zip"
+        },
+        {
+          "verb": "archive",
+          "target": "~/Downloads/Zips/backup.tar.gz.zip"
+        },
+        {
+          "verb": "extract",
+          "target": "~/Downloads/backup"
+        },
+        {
+          "verb": "extract",
+          "target": "~/Unpacked/backup"
+        },
+        {
+          "verb": "alias",
+          "target": "~/Desktop/Links/backup.tar.gz alias"
+        },
+        {
+          "verb": "add_tags"
+        },
+        {
+          "verb": "remove_tags"
+        },
+        {
+          "verb": "set_color"
+        },
+        {
+          "verb": "open"
+        },
+        {
+          "verb": "trash"
+        }
+      ]
+    }
+  ]
+}

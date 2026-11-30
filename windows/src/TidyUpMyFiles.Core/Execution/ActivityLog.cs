@@ -24,10 +24,10 @@ public sealed class ActivityLogFile(string directory)
     {
         static string Pad(string text, int width) => text.Length >= width ? text + " " : text.PadRight(width);
 
-        var line = $"{time}  {Pad(record.Status.RawValue().ToUpperInvariant(), 8)} {Pad(record.Action.ToUpperInvariant(), 12)} {RuleEngine.Abbreviate(record.SourcePath)}";
+        var line = $"{time}  {Pad(record.Status.RawValue().ToUpperInvariant(), 8)} {Pad(record.Action.ToUpperInvariant(), 12)} {PathTools.ForDisplay(record.SourcePath)}";
         if (record.TargetPath is { } target)
         {
-            line += $" → {RuleEngine.Abbreviate(target)}";
+            line += $" → {PathTools.ForDisplay(target)}";
         }
 
         if (record.Message.Length > 0 && record.Status != ActivityStatus.Done)

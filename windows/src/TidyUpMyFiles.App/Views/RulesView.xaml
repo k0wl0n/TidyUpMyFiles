@@ -7,20 +7,24 @@
     <UserControl.Resources>
         <!-- Sidebar rows -->
         <DataTemplate DataType="{x:Type vm:FolderRowModel}">
-            <StackPanel Orientation="Horizontal" Margin="0,6,0,2">
-                <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" Margin="0,0,8,0" Foreground="{DynamicResource TextSecondaryBrush}" />
-                <TextBlock Text="{Binding Path}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="190">
-                    <TextBlock.Style>
-                        <Style TargetType="TextBlock">
-                            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding Enabled}" Value="False">
-                                    <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </TextBlock.Style>
-                </TextBlock>
+            <StackPanel Orientation="Horizontal" Margin="0,6,0,2" ToolTip="{Binding Path}">
+                <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" Margin="0,2,8,0" VerticalAlignment="Top" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <StackPanel>
+                    <TextBlock Text="{Binding Name}" FontWeight="Bold" TextTrimming="CharacterEllipsis" MaxWidth="190">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Enabled}" Value="False">
+                                        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <TextBlock Text="{Binding Path}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
+                               TextTrimming="CharacterEllipsis" MaxWidth="190" />
+                </StackPanel>
             </StackPanel>
         </DataTemplate>
 

@@ -7,6 +7,8 @@ namespace TidyUpMyFiles.App.ViewModels;
 public sealed class DestinationFieldsModel : FieldsModel
 {
     private string destination;
+    private readonly string storedDestination;
+    private readonly string shownAtStart;
     private bool createFolders;
     private ConflictPolicy policy;
 
@@ -15,8 +17,10 @@ public sealed class DestinationFieldsModel : FieldsModel
         bool showsTokenHint, IEditorHost host)
         : base(host)
     {
-        // Shown (and saved once edited) with Windows separators; a rule left alone keeps what rules.yaml says.
-        this.destination = PathTools.WithNativeSeparators(destination);
+        // Shown as a full Windows path; a rule left alone keeps what rules.yaml says, an edited one is stored with ~ again.
+        storedDestination = destination;
+        this.destination = PathTools.ForDisplay(destination);
+        shownAtStart = this.destination;
         this.createFolders = createFolders ?? true;
         this.policy = policy ?? ConflictPolicy.Rename;
         ShowsCreateFolders = createFolders is not null;
@@ -59,6 +63,10 @@ public sealed class DestinationFieldsModel : FieldsModel
         }
     }
 
+    /// <summary>What goes into rules.yaml: the original text when untouched, else the typed path with the home folder as <c>~</c>.</summary>
+    public string StoredDestination =>
+        destination == shownAtStart ? storedDestination : FolderPaths.Stored(destination);
+
     public bool CreateFolders
     {
         get => createFolders;
@@ -73,10 +81,10 @@ public sealed class DestinationFieldsModel : FieldsModel
 
     public void Choose()
     {
-        var start = FolderPaths.IsLiteral(destination) ? destination : "~";
+        var start = FolderPaths.IsLiteral(destination) ? destination : PathTools.HomeDirectory;
         if (Host.PickFolder(start) is { } picked)
         {
-            Destination = picked;
+            Destination = PathTools.ForDisplay(picked);
         }
     }
 

@@ -15,9 +15,52 @@ public sealed class WindowsPathTests : SandboxTest
         DemoHome.Run(Root, () =>
         {
             Assert.Equal(@"~\Documents\PDF", RuleEngine.Abbreviate(PathTools.ExpandTilde("~/Documents/PDF")));
-            Assert.Equal(@"~\Downloads", new WatchedFolder("~/Downloads").DisplayPath);
+            Assert.Equal(Path.Combine(Root, "Downloads"), new WatchedFolder("~/Downloads").DisplayPath);
             Assert.Equal(@"D:\Photos\2026", PathTools.WithNativeSeparators("D:/Photos/2026"));
             Assert.Equal(@"~\Archive\{added.year}", PathTools.WithNativeSeparators("~/Archive/{added.year}"));
+        });
+    }
+
+    [Fact]
+    public void ForDisplay_ExpandsTheDemoHome()
+    {
+        DemoHome.Run(Root, () =>
+        {
+            Assert.Equal(Root, PathTools.ForDisplay("~"));
+            Assert.Equal(Path.Combine(Root, "Downloads"), PathTools.ForDisplay(@"~\Downloads"));
+            Assert.Equal(Path.Combine(Root, "Pictures", "Screenshots"), PathTools.ForDisplay("~/Pictures/Screenshots"));
+            Assert.Equal(Path.Combine(Root, "Archive") + @"\{added.year}", PathTools.ForDisplay("~/Archive/{added.year}"));
+        });
+    }
+
+    [Fact]
+    public void ForDisplay_ExpandsTheRealHomeWhenThereIsNoDemoHome()
+    {
+        var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        DemoHome.Run("", () => Assert.Equal(Path.Combine(profile, "Downloads"), PathTools.ForDisplay(@"~\Downloads")));
+    }
+
+    [Fact]
+    public void ForDisplay_KeepsPathsOutsideTheHomeFolder()
+    {
+        DemoHome.Run(Root, () =>
+        {
+            Assert.Equal(@"D:\Photos\2026", PathTools.ForDisplay("D:/Photos/2026"));
+            Assert.Equal(@"C:\Users\someone\Downloads", PathTools.ForDisplay(@"C:\Users\someone\Downloads"));
+            Assert.Equal(@"\\nas\share\Scans", PathTools.ForDisplay(@"\\nas\share\Scans"));
+            Assert.Equal(@"\\nas\share\Scans", PathTools.ForDisplay(@"\\?\UNC\nas\share\Scans"));
+            Assert.Equal("", PathTools.ForDisplay(""));
+        });
+    }
+
+    [Fact]
+    public void ADestinationTypedAsAFullPath_IsStoredWithTheTildeAgain()
+    {
+        DemoHome.Run(Root, () =>
+        {
+            Assert.Equal(@"~\Pictures\Screenshots", RuleEngine.Abbreviate(PathTools.ForDisplay(@"~\Pictures\Screenshots")));
+            Assert.Equal(@"~\Archive\{added.year}", RuleEngine.Abbreviate(Path.Combine(Root, "Archive", "{added.year}")));
+            Assert.Equal(@"D:\Photos", RuleEngine.Abbreviate(@"D:\Photos"));
         });
     }
 
@@ -113,7 +156,7 @@ public sealed class WindowsPathTests : SandboxTest
                 new WatchedFolder(@"~\Documents"),
             ]);
 
-            Assert.Equal([@"~\Downloads"], config.RepeatedFolders());
+            Assert.Equal([downloads], config.RepeatedFolders());
             Assert.Empty(new RulesConfig(Folders: [new WatchedFolder(@"~\Downloads")]).RepeatedFolders());
         });
     }

@@ -1,3 +1,4 @@
+using TidyUpMyFiles.Core.Engine;
 using TidyUpMyFiles.Core.Execution;
 using TidyUpMyFiles.Core.Model;
 using TidyUpMyFiles.Core.Storage;
@@ -85,7 +86,7 @@ public sealed class TemplateTests : IDisposable
         Assert.Equal(2, cleaned.Config.Folders.Count);
         Assert.Equal(["Screenshots", "Mine"], cleaned.Config.Folders[0].Rules.Select(rule => rule.Name));
         Assert.Equal(["Screenshots", "Mine"], cleaned.Config.Folders[1].Rules.Select(rule => rule.Name));
-        Assert.Equal([@"~\Desktop"], cleaned.Config.RepeatedFolders());
+        Assert.Equal([PathTools.ForDisplay(@"~\Desktop")], cleaned.Config.RepeatedFolders());
     }
 
     [Fact]
@@ -246,12 +247,27 @@ public sealed class TemplateTests : IDisposable
     }
 
     [Fact]
+    public void CardTexts_ShowRealFoldersAndWindowsWords()
+    {
+        foreach (var template in Templates.All)
+        {
+            Assert.DoesNotContain("~", template.Detail, StringComparison.Ordinal);
+            Assert.DoesNotContain("Trash", template.Detail, StringComparison.Ordinal);
+            Assert.DoesNotContain("Finder", template.Detail, StringComparison.Ordinal);
+        }
+
+        Assert.Contains("Recycle Bin", Find("duplicates").Detail, StringComparison.Ordinal);
+        Assert.Contains(PathTools.ForDisplay(@"~\Pictures\Screenshots"), Screenshots.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void VideosGoToTheWindowsVideosFolder()
     {
         var videos = Find("videos");
 
         Assert.Equal([new RuleAction.Move(@"~\Videos\Downloads", true, ConflictPolicy.Rename)], videos.Rule.Actions);
-        Assert.Contains(@"~\Videos\Downloads", videos.Detail, StringComparison.Ordinal);
+        Assert.Contains(PathTools.ForDisplay(@"~\Videos\Downloads"), videos.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("~", videos.Detail, StringComparison.Ordinal);
     }
 
     [Fact]

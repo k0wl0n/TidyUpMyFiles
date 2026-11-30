@@ -19,9 +19,14 @@ public static class Templates
     /// <summary>The catalog is written with <c>/</c> like the Mac's; Windows stores and shows <c>\</c>.</summary>
     private static string Native(string path) => PathTools.WithNativeSeparators(path);
 
+    /// <summary>The card texts show real folders such as C:/Users/you/Pictures, never <c>~</c>; rules.yaml keeps <c>~</c>.</summary>
+    private static string Shown(string path) => PathTools.ForDisplay(Native(path));
+
+    private static string BinName => OperatingSystem.IsWindows() ? "Recycle Bin" : "Trash";
+
     /// <summary>A Downloads rule that sends one kind of file to its own folder.</summary>
     private static Template SortByKind(string id, string title, FileKind kind, string destination) =>
-        new(id, title, $"{kind.Title()} files in Downloads → {Native(destination)}", Downloads,
+        new(id, title, $"{kind.Title()} files in Downloads → {Shown(destination)}", Downloads,
             new Rule(title, new Condition.Kind(kind), [new RuleAction.Move(Native(destination), true, ConflictPolicy.Rename)]));
 
     /// <summary>
@@ -36,13 +41,13 @@ public static class Templates
         return
         [
             new("duplicates", "Duplicate downloads",
-                "Exact copies of a file already in Downloads → Trash (the earliest copy stays)",
+                $"Exact copies of a file already in Downloads → {BinName} (the earliest copy stays)",
                 Downloads,
                 new Rule("Duplicate downloads",
                     new Condition.All([new Condition.Duplicate(true), new Condition.IsFolder(false)]),
                     [new RuleAction.Trash()])),
             new("screenshots", "Screenshots",
-                $"Screenshots in {screenshotFolder} (where your {savedBy} saves them) → {Native("~/Pictures/Screenshots/year-month")}",
+                $"Screenshots in {Shown(screenshotFolder)} (where your {savedBy} saves them) → {Shown("~/Pictures/Screenshots/year-month")}",
                 screenshotFolder,
                 new Rule("Screenshots",
                     new Condition.All([
@@ -54,7 +59,7 @@ public static class Templates
                     ]),
                     [new RuleAction.Move(Native("~/Pictures/Screenshots/{added.year}-{added.month}"), true, ConflictPolicy.Rename)])),
             new("old-installers", "Old installers",
-                ".dmg, .pkg, .exe, .msi and .msix in Downloads older than 7 days → Trash",
+                $".dmg, .pkg, .exe, .msi and .msix in Downloads older than 7 days → {BinName}",
                 Downloads,
                 new Rule("Old installers",
                     new Condition.All([
@@ -62,10 +67,10 @@ public static class Templates
                         new Condition.AgeDays(new NumberMatch { GreaterThan = 7 }),
                     ]),
                     [new RuleAction.Trash()])),
-            new("images", "Images", $"Images in Downloads → {Native("~/Pictures/Downloads")}", Downloads,
+            new("images", "Images", $"Images in Downloads → {Shown("~/Pictures/Downloads")}", Downloads,
                 new Rule("Images", new Condition.Kind(FileKind.Image),
                     [new RuleAction.Move(Native("~/Pictures/Downloads"), true, ConflictPolicy.Rename)])),
-            new("pdf", "PDF files", $"PDFs in Downloads → {Native("~/Documents/PDF")}", Downloads,
+            new("pdf", "PDF files", $"PDFs in Downloads → {Shown("~/Documents/PDF")}", Downloads,
                 new Rule("PDF files", new Condition.Kind(FileKind.Pdf),
                     [new RuleAction.Move(Native("~/Documents/PDF"), true, ConflictPolicy.Rename)])),
             SortByKind("documents", "Word & text documents", FileKind.Document, "~/Documents/Docs"),
@@ -76,12 +81,12 @@ public static class Templates
             SortByKind("code", "Code & data files", FileKind.Code, "~/Documents/Code & Data"),
             SortByKind("ebooks", "E-books", FileKind.Ebook, "~/Documents/Books"),
             SortByKind("fonts", "Fonts", FileKind.Font, "~/Documents/Fonts"),
-            new("archives", "Archives", $".zip, .tar.gz and .7z in Downloads → {Native("~/Downloads/Archives")}", Downloads,
+            new("archives", "Archives", $".zip, .tar.gz and .7z in Downloads → {Shown("~/Downloads/Archives")}", Downloads,
                 new Rule("Archives",
                     new Condition.All([new Condition.FileExtension(["zip", "tar.gz", "tgz", "7z"]), new Condition.IsFolder(false)]),
                     [new RuleAction.Move(Native("~/Downloads/Archives"), true, ConflictPolicy.Rename)])),
             new("old-downloads", "Everything else, after 30 days",
-                $"Files nothing above recognises, older than 30 days → {Native("~/Archive/Downloads/year-month")}",
+                $"Files nothing above recognises, older than 30 days → {Shown("~/Archive/Downloads/year-month")}",
                 Downloads,
                 new Rule("Old downloads",
                     new Condition.All([new Condition.IsFolder(false), new Condition.AgeDays(new NumberMatch { GreaterThan = 30 })]),

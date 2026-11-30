@@ -153,7 +153,7 @@ public sealed class McpServerTests : SandboxTest
         var rule = new RulesStore(rulesFile).Load().Folders[0].Rules[0];
         Assert.Equal(RuleMode.Preview, rule.Mode);
         Assert.Contains("already has", CallText(server, "add_template", new { template_id = "pdf", folder = Inbox }).Text);
-        Assert.Contains($"[in {RuleEngine.Abbreviate(Inbox)}]", CallText(server, "list_templates").Text);
+        Assert.Contains($"[in {PathTools.ForDisplay(Inbox)}]", CallText(server, "list_templates").Text);
 
         var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         var system = CallText(server, "add_template", new { template_id = "pdf", folder = windows });
@@ -182,7 +182,7 @@ public sealed class McpServerTests : SandboxTest
         var rules = new RulesStore(rulesFile).Load();
         new RulesStore(rulesFile).Save(rules with { Folders = [rules.Folders[0] with { Path = "~/Inbox" }] });
 
-        Assert.Contains(@"~\Inbox", CallText(Server(), "list_rules").Text);
+        Assert.Contains(PathTools.ForDisplay(@"~\Inbox"), CallText(Server(), "list_rules").Text);
     }
 
     [Fact]

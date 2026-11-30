@@ -20,6 +20,10 @@ public sealed class FolderRowModel(WatchedFolder folder) : RulesRowModel(folder.
 
     public override Guid? RuleId => null;
 
+    /// <summary>The folder's own name, shown in bold ("Downloads").</summary>
+    public string Name => FolderPaths.LastName(folder.DisplayPath) is { Length: > 0 } name ? name : folder.DisplayPath;
+
+    /// <summary>The full Windows path, shown small under the name.</summary>
     public string Path => folder.DisplayPath;
 
     public bool Enabled => folder.Enabled;

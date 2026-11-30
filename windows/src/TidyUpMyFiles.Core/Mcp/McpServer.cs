@@ -59,7 +59,7 @@ public sealed class McpServer(Func<Organizer> organizerFactory, RulesStore rules
     private static JsonObject Property(string type, string description) => new() { ["type"] = type, ["description"] = description };
 
     private static JsonObject FolderProperty() =>
-        Property("string", "A watched folder such as ~/Downloads. Leave out for every watched folder.");
+        Property("string", "A watched folder, by its full path, such as the Downloads folder in your user folder. Leave out for every watched folder.");
 
     private static readonly Tool[] Tools =
     [
@@ -100,7 +100,7 @@ public sealed class McpServer(Func<Organizer> organizerFactory, RulesStore rules
             Properties: new JsonObject
             {
                 ["template_id"] = Property("string", "The ready-made rule's id, e.g. pdf or screenshots."),
-                ["folder"] = Property("string", "The folder to add it to, e.g. ~/Desktop."),
+                ["folder"] = Property("string", "The folder to add it to, by its full path, such as the Desktop folder in your user folder."),
             },
             Required: ["template_id"], Idempotent: true),
         new("set_rule_mode", "Switch a rule between preview and live",
@@ -357,12 +357,12 @@ public sealed class McpServer(Func<Organizer> organizerFactory, RulesStore rules
         {
             var failures = undo.UndoBatch(run);
             var lines = new List<string> { failures.Count == 0 ? $"Undid run {run}." : $"Undid run {run}; {failures.Count} step(s) could not be undone:" };
-            lines.AddRange(failures.Select(failure => $"  {RuleEngine.Abbreviate(failure.Record.SourcePath)}: {Plain(failure.Error)}"));
+            lines.AddRange(failures.Select(failure => $"  {PathTools.ForDisplay(failure.Record.SourcePath)}: {Plain(failure.Error)}"));
             return string.Join("\n", lines);
         }
 
         var record = undo.UndoLast();
-        return $"Undid: {record.Action} {RuleEngine.Abbreviate(record.SourcePath)}";
+        return $"Undid: {record.Action} {PathTools.ForDisplay(record.SourcePath)}";
     }
 
     private string ActivityLog(string search, int limit)
@@ -383,7 +383,7 @@ public sealed class McpServer(Func<Organizer> organizerFactory, RulesStore rules
         }
 
         var config = rules.Load();
-        var place = RuleEngine.Abbreviate(PathTools.ExpandTilde(folder ?? template.FolderPath));
+        var place = PathTools.ForDisplay(PathTools.ExpandTilde(folder ?? template.FolderPath));
         var (updated, added) = Templates.Install(template, config, folder is null ? null : RuleEngine.Abbreviate(PathTools.ExpandTilde(folder)));
         if (!added)
         {
@@ -431,7 +431,7 @@ public sealed class McpServer(Func<Organizer> organizerFactory, RulesStore rules
 
     private static string Describe(ActivityRecord record)
     {
-        var outcome = record.TargetPath is { } target ? $"→ {RuleEngine.Abbreviate(target)}" : record.Message;
-        return $"[run {record.BatchId}] {record.Status.RawValue()} {record.Action} {RuleEngine.Abbreviate(record.SourcePath)} {outcome} ({record.RuleName})";
+        var outcome = record.TargetPath is { } target ? $"→ {PathTools.ForDisplay(target)}" : record.Message;
+        return $"[run {record.BatchId}] {record.Status.RawValue()} {record.Action} {PathTools.ForDisplay(record.SourcePath)} {outcome} ({record.RuleName})";
     }
 }

@@ -12,7 +12,7 @@ public sealed record PlannedStep(RuleAction Action, string Source, string? Targe
     {
         get
         {
-            var targetText = Target is null ? "" : RuleEngine.Abbreviate(Target);
+            var targetText = Target is null ? "" : PathTools.ForDisplay(Target);
             return Action switch
             {
                 RuleAction.Move => $"Move to {targetText}",
@@ -26,7 +26,7 @@ public sealed record PlannedStep(RuleAction Action, string Source, string? Targe
                 RuleAction.Shell => "Run shell script",
                 RuleAction.Archive => $"Zip to {targetText}",
                 RuleAction.Extract => $"Extract to {targetText}",
-                RuleAction.MakeAlias => $"Make a shortcut in {(Target is null ? "" : RuleEngine.Abbreviate(Path.GetDirectoryName(Target) ?? ""))}",
+                RuleAction.MakeAlias => $"Make a shortcut in {(Target is null ? "" : PathTools.ForDisplay(Path.GetDirectoryName(Target) ?? ""))}",
                 RuleAction.RunShortcut shortcut => $"Run Shortcut “{shortcut.ShortcutName}”",
                 _ => Action.Verb,
             };
@@ -161,7 +161,7 @@ public sealed class RuleEngine(DateTimeOffset now, TimeZoneInfo timeZone)
         return steps;
     }
 
-    /// <summary>Shows the home folder as <c>~</c>, with Windows separators.</summary>
+    /// <summary>The stored form: the home folder as <c>~</c>, with Windows separators. For showing a path use <see cref="PathTools.ForDisplay"/>.</summary>
     public static string Abbreviate(string path)
     {
         var home = PathTools.HomeDirectory.TrimEnd('\\', '/');

@@ -42,7 +42,7 @@ public sealed class AIFolderChoice : ObservableObject
 
     public string Path { get; }
 
-    public string DisplayPath => PathTools.WithNativeSeparators(Path);
+    public string DisplayPath => PathTools.ForDisplay(Path);
 
     public RelayCommand AskCommand { get; }
 

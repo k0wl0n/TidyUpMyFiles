@@ -22,6 +22,24 @@ public sealed class RuleEditorModelTests
     }
 
     [Fact]
+    public void Destination_ShowsTheFullPathAndStoresTheTildeAgain()
+    {
+        var host = new FakeHost();
+        var item = new ActionItemModel(new RuleAction.Move(@"~\Pictures\Screenshots", true, ConflictPolicy.Rename), host);
+        var fields = (DestinationFieldsModel)item.Fields;
+        var home = PathTools.HomeDirectory;
+
+        Assert.Equal(Path.Combine(home, "Pictures", "Screenshots"), fields.Destination);
+        Assert.Equal(new RuleAction.Move(@"~\Pictures\Screenshots", true, ConflictPolicy.Rename), item.Build());
+
+        fields.Destination = Path.Combine(home, "Documents", "PDF");
+        Assert.Equal(new RuleAction.Move(@"~\Documents\PDF", true, ConflictPolicy.Rename), item.Build());
+
+        fields.Destination = @"D:\Photos6";
+        Assert.Equal(new RuleAction.Move(@"D:\Photos6", true, ConflictPolicy.Rename), item.Build());
+    }
+
+    [Fact]
     public void ActionEditor_ColourAndScriptsExplainWindows()
     {
         var host = new FakeHost();

@@ -81,7 +81,7 @@ public sealed class RunReport
         {
             var name = Path.GetFileName(record.SourcePath);
             return record.TargetPath is { } target
-                ? $"{name} → {RuleEngine.Abbreviate(Path.GetDirectoryName(target) ?? target)}"
+                ? $"{name} → {PathTools.ForDisplay(Path.GetDirectoryName(target) ?? target)}"
                 : $"{name} → {PastTense(record.Action)}";
         }),
     ];

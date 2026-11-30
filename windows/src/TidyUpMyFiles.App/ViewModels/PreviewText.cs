@@ -19,7 +19,7 @@ public static class PreviewText
     private const string Red = "DangerBrush";
     private const string Green = "DoneBrush";
 
-    public static string Abbreviated(string path) => RuleEngine.Abbreviate(path);
+    public static string Abbreviated(string path) => PathTools.ForDisplay(path);
 
     public static string Size(long bytes) => AppModel.FormatBytes(bytes);
 

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO;
+using TidyUpMyFiles.Core.Engine;
 using TidyUpMyFiles.Core.Execution;
 using TidyUpMyFiles.Core.Model;
 using TidyUpMyFiles.Core.Storage;
@@ -55,12 +56,12 @@ public sealed class FolderDetailModel : ObservableObject, IDisposable
                 return;
             }
 
-            PathError = !FolderPaths.IsLiteral(path) ? @"Type a full folder path, like ~\Downloads or D:\Scans."
+            PathError = !FolderPaths.IsLiteral(path) ? $@"Type a full folder path, like {PathTools.ForDisplay(@"~\Downloads")} or D:\Scans."
                 : model.FolderRefusal(path);
             model.EditsIncomplete = PathError is not null;
             if (PathError is null)
             {
-                Save(folder with { Path = path });
+                Save(folder with { Path = FolderPaths.Stored(path) });
             }
         }
     }
@@ -142,7 +143,7 @@ public sealed class FolderDetailModel : ObservableObject, IDisposable
     {
         if (model.PickAllowedFolder(FolderPaths.IsLiteral(path) ? path : "~") is { } picked)
         {
-            Path = picked;
+            Path = PathTools.ForDisplay(picked);
         }
     }
 

@@ -32,6 +32,6 @@ $env:TIDYUP_DEMO_HOME = "$env:TEMP\tidyup-demo"
 tidyup.exe sim ~\Downloads
 ```
 
-On Windows `~` is `%USERPROFILE%`, and both `/` and `\` work in paths; output shows them with `\`. With
+On Windows `~` is `%USERPROFILE%`, and both `/` and `\` work in paths; output shows full Windows paths with `\`. With
 `TIDYUP_DEMO_HOME` set, only folders inside the demo folder are used. `tidyup validate` also lists the
 Mac-only parts of a rules file (`/Users/...` folders and `shortcut` steps), which are skipped.

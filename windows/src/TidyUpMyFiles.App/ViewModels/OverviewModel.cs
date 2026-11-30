@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Windows;
+using TidyUpMyFiles.Core.Engine;
 using TidyUpMyFiles.Core.Execution;
 using TidyUpMyFiles.Core.Storage;
 
@@ -217,7 +218,7 @@ public sealed class OverviewModel : ObservableObject, IDisposable
             foreach (var detail in model.PreviewDetails)
             {
                 var key = detail.GoesToTrash ? RecycleBin
-                    : detail.DestinationFolder is { } folder ? FolderPaths.Stored(folder) : "Stays";
+                    : detail.DestinationFolder is { } folder ? PathTools.ForDisplay(folder) : "Stays";
                 if (!counts.TryAdd(key, 1))
                 {
                     counts[key]++;

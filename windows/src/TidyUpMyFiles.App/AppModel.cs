@@ -421,7 +421,7 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
                 return "Starting…";
             }
 
-            List<string> parts = [RuleEngine.Abbreviate(PathTools.ExpandTilde(progress.Folder))];
+            List<string> parts = [PathTools.ForDisplay(PathTools.ExpandTilde(progress.Folder))];
             if (progress.Total > 0)
             {
                 parts.Add($"{Math.Min(progress.Done + 1, progress.Total)} of {progress.Total}");
@@ -1545,7 +1545,7 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
         try
         {
             File.WriteAllText(path, RulesYaml.Encode(config), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-            Message = $"Exported rules to {RuleEngine.Abbreviate(path)}.";
+            Message = $"Exported rules to {PathTools.ForDisplay(path)}.";
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
@@ -1685,7 +1685,7 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
     public void Install(Template template, string? folderPath = null)
     {
         ArgumentNullException.ThrowIfNull(template);
-        var place = RuleEngine.Abbreviate(PathTools.ExpandTilde(folderPath ?? template.FolderPath));
+        var place = PathTools.ForDisplay(PathTools.ExpandTilde(folderPath ?? template.FolderPath));
         var (updated, added) = Templates.Install(template, config, folderPath);
         if (added)
         {

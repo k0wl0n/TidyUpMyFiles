@@ -152,7 +152,7 @@ public sealed record WatchedFolder(
     public string FullPath => PathTools.ExpandTilde(Path);
 
     /// <summary><see cref="Path"/> as shown to the person: with <c>\</c> on Windows, whatever rules.yaml says.</summary>
-    public string DisplayPath => PathTools.WithNativeSeparators(Path);
+    public string DisplayPath => PathTools.ForDisplay(Path);
 
     public override int GetHashCode() => HashCode.Combine(Path, Enabled, IncludeSubfolders, Exclude, Rules);
 

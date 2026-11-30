@@ -475,11 +475,11 @@ public sealed class AppModelTests : IDisposable
             text.Operator = TextOperator.StartsWith;
             text.Value = "Invoice";
             var move = (DestinationFieldsModel)editor.Actions.Items.Single().Fields;
-            move.Destination = "~/Documents/Invoices";
+            move.Destination = System.IO.Path.Combine(PathTools.HomeDirectory, "Documents", "Invoices");
         });
 
         Assert.True(WaitUntil(() => new RulesStore(RulesFile).Load().Folders[0].Rules is [{ Name: "Invoices" } rule]
-            && rule.Actions[0] is RuleAction.Move { Destination: "~/Documents/Invoices" }), "the edit reaches rules.yaml");
+            && rule.Actions[0] is RuleAction.Move { Destination: @"~\Documents\Invoices" }), "the edit reaches rules.yaml");
         var saved = new RulesStore(RulesFile).Load().Folders[0].Rules[0];
         Assert.Equal(RuleMode.Live, saved.Mode);
         Assert.Equal(new Condition.All([new Condition.Name(new TextMatch { StartsWith = "Invoice" })]), saved.Condition);

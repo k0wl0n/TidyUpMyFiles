@@ -17,8 +17,9 @@ Each release's notes on [GitHub Releases](../../releases) are generated from the
 - A drive without a Recycle Bin fails the Trash step instead of deleting anything.
 - Demo mode (`TIDYUP_DEMO_HOME`) only works inside its demo folder: real folders can't be watched or used as
   destinations there.
-- Paths are shown and saved the Windows way (`~\Downloads`, `D:\Photos`), ready-made rules included. Rules
-  files from a Mac with `/` still load unchanged.
+- Paths are shown as full Windows paths (`C:\Users\you\Downloads`, `D:\Photos`) everywhere, ready-made rules
+  included, and say Recycle Bin instead of Trash. rules.yaml still stores `~\Downloads` so it stays portable,
+  and Mac files with `/` still load unchanged.
 - Watching a folder that is already watched selects it instead of adding it twice; a rules file that lists a
   folder twice shows a warning instead of being merged quietly.
 - The big Scan button looks and moves like the Mac one: it slowly breathes while it waits (not while busy, not

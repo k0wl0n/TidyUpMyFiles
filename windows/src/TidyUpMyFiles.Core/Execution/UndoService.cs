@@ -9,7 +9,7 @@ public sealed class UndoException(string message) : Exception(message)
 {
     public static UndoException NothingToUndo() => new("Nothing to undo");
 
-    public static UndoException FileMissing(string path) => new($"The file is no longer at {RuleEngine.Abbreviate(path)}");
+    public static UndoException FileMissing(string path) => new($"The file is no longer at {PathTools.ForDisplay(path)}");
 
     public static UndoException GoneFromRecycleBin(string originalPath) =>
         new($"{Path.GetFileName(originalPath)} was already removed from the Recycle Bin");
@@ -218,7 +218,7 @@ public sealed class UndoService(ActivityStore store, ITrashProvider trash, Safet
         catch (IOException) when (Exists(destination) && Exists(source))
         {
             throw new UndoException(
-                $"Something else is now at {RuleEngine.Abbreviate(destination)}, so {Path.GetFileName(source)} was left at {RuleEngine.Abbreviate(source)}");
+                $"Something else is now at {PathTools.ForDisplay(destination)}, so {Path.GetFileName(source)} was left at {PathTools.ForDisplay(source)}");
         }
     }
 
@@ -242,7 +242,7 @@ public sealed class UndoService(ActivityStore store, ITrashProvider trash, Safet
             }
         }
 
-        throw new UndoException($"No free name to restore {name} in {RuleEngine.Abbreviate(folder)}");
+        throw new UndoException($"No free name to restore {name} in {PathTools.ForDisplay(folder)}");
     }
 
     private static bool Exists(string path) => File.Exists(path) || Directory.Exists(path);

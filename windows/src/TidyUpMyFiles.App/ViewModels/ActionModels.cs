@@ -198,13 +198,13 @@ public sealed class ActionItemModel : ObservableObject
             case RuleAction.Move move:
             {
                 var model = Destination(move.Destination, move.CreateFolders, move.OnConflict);
-                return (model, () => new RuleAction.Move(model.Destination, model.CreateFolders, model.Policy));
+                return (model, () => new RuleAction.Move(model.StoredDestination, model.CreateFolders, model.Policy));
             }
 
             case RuleAction.Copy copy:
             {
                 var model = Destination(copy.Destination, copy.CreateFolders, copy.OnConflict);
-                return (model, () => new RuleAction.Copy(model.Destination, model.CreateFolders, model.Policy));
+                return (model, () => new RuleAction.Copy(model.StoredDestination, model.CreateFolders, model.Policy));
             }
 
             case RuleAction.Rename rename:
@@ -244,7 +244,7 @@ public sealed class ActionItemModel : ObservableObject
                     "Folder for the zip (empty = next to the file)", "Zip destination folder",
                     "Makes name.ext.zip; the original stays. Add “Move to Recycle Bin” after it to replace the original.",
                     showsTokenHint: false, host);
-                return (model, () => new RuleAction.Archive(model.Destination, model.Policy));
+                return (model, () => new RuleAction.Archive(model.StoredDestination, model.Policy));
             }
 
             case RuleAction.Extract extract:
@@ -253,7 +253,7 @@ public sealed class ActionItemModel : ObservableObject
                     "Folder to unpack into (empty = next to the archive)", "Folder to unpack into",
                     "Unpacks .zip and .tar(.gz) into a folder named after the archive; the archive stays. .7z and .rar are skipped.",
                     showsTokenHint: false, host);
-                return (model, () => new RuleAction.Extract(model.Destination, model.Policy));
+                return (model, () => new RuleAction.Extract(model.StoredDestination, model.Policy));
             }
 
             case RuleAction.MakeAlias alias:
@@ -262,7 +262,7 @@ public sealed class ActionItemModel : ObservableObject
                     "Folder for the shortcut", "Folder for the shortcut",
                     "A shortcut (.lnk) opens the file from this folder. Undo sends the shortcut to the Recycle Bin.",
                     showsTokenHint: false, host);
-                return (model, () => new RuleAction.MakeAlias(model.Destination));
+                return (model, () => new RuleAction.MakeAlias(model.StoredDestination));
             }
 
             case RuleAction.RunShortcut shortcut:
@@ -283,6 +283,6 @@ public sealed class ActionItemModel : ObservableObject
     }
 
     private DestinationFieldsModel Destination(string destination, bool createFolders, ConflictPolicy policy) =>
-        new(destination, createFolders, policy, "Folder, e.g. ~/Pictures/{added.year}", "Destination folder", null,
+        new(destination, createFolders, policy, @"Folder, e.g. C:\Users\you\Pictures\{added.year}", "Destination folder", null,
             showsTokenHint: true, host);
 }

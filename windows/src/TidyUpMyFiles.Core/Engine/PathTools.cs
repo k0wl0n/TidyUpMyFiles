@@ -85,6 +85,20 @@ public static class PathTools
         return new string(characters);
     }
 
+    /// <summary>
+    /// A path as the person should read it: <c>~</c> expanded to the home folder (the demo folder in demo mode),
+    /// Windows separators, device prefixes dropped. rules.yaml keeps <c>~\…</c>; only what is shown changes.
+    /// </summary>
+    public static string ForDisplay(string path)
+    {
+        if (string.IsNullOrEmpty(path))
+        {
+            return path;
+        }
+
+        return WithNativeSeparators(StripDevicePrefix(ExpandTilde(path)));
+    }
+
     public static string ExpandTilde(string path)
     {
         if (path == "~")

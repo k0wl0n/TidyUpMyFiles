@@ -167,7 +167,7 @@ public static class Commands
         {
             var (updated, added) = Templates.InstallRecommended(config);
             store.Save(updated);
-            output.WriteLine($"Added {added} ready-made rule(s) in preview mode to {RuleEngine.Abbreviate(arguments.RulesFile)}.");
+            output.WriteLine($"Added {added} ready-made rule(s) in preview mode to {PathTools.ForDisplay(arguments.RulesFile)}.");
             return;
         }
 
@@ -309,7 +309,7 @@ public static class Commands
         }
 
         var last = undo.UndoLast();
-        output.WriteLine($"Undid: {last.Action} {RuleEngine.Abbreviate(last.SourcePath)}");
+        output.WriteLine($"Undid: {last.Action} {PathTools.ForDisplay(last.SourcePath)}");
     }
 
     private static void ShowLog(Arguments arguments, TextWriter output)
@@ -325,8 +325,8 @@ public static class Commands
     private static void PrintRecord(ActivityRecord record, TextWriter output)
     {
         var time = record.Timestamp.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
-        var result = record.TargetPath is { } target ? RuleEngine.Abbreviate(target) : record.Message;
+        var result = record.TargetPath is { } target ? PathTools.ForDisplay(target) : record.Message;
         output.WriteLine($"[{record.BatchId}] {time} {record.Status.RawValue(),-7} "
-            + $"{record.Action} {RuleEngine.Abbreviate(record.SourcePath)} → {result}  ({record.RuleName})");
+            + $"{record.Action} {PathTools.ForDisplay(record.SourcePath)} → {result}  ({record.RuleName})");
     }
 }

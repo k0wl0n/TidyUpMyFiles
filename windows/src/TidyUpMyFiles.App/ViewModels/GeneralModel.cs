@@ -51,11 +51,11 @@ public sealed class GeneralModel : ObservableObject, IDisposable
 
     public RelayCommand OpenDataFolderCommand { get; }
 
-    public string RulesPath { get; } = RuleEngine.Abbreviate(AppPaths.RulesFile);
+    public string RulesPath { get; } = PathTools.ForDisplay(AppPaths.RulesFile);
 
-    public string DatabasePath { get; } = RuleEngine.Abbreviate(AppPaths.DatabaseFile);
+    public string DatabasePath { get; } = PathTools.ForDisplay(AppPaths.DatabaseFile);
 
-    public string LogsPath { get; } = RuleEngine.Abbreviate(AppPaths.LogsDirectory);
+    public string LogsPath { get; } = PathTools.ForDisplay(AppPaths.LogsDirectory);
 
     public bool Paused
     {

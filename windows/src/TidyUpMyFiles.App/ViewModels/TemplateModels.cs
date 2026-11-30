@@ -48,9 +48,9 @@ public static class TemplateStyle
             return template.Detail;
         }
 
-        var place = FolderPaths.Stored(PathTools.ExpandTilde(target));
+        var place = PathTools.ForDisplay(target);
         return template.Detail
-            .Replace($"in {ScreenshotLocation.FolderPath} (where your Windows saves them)", $"in {place}", StringComparison.Ordinal)
+            .Replace($"in {PathTools.ForDisplay(ScreenshotLocation.FolderPath)} (where your Windows saves them)", $"in {place}", StringComparison.Ordinal)
             .Replace("in Downloads", $"in {place}", StringComparison.Ordinal);
     }
 
@@ -66,7 +66,7 @@ public static class TemplateStyle
         foreach (var path in paths)
         {
             var added = model.IsInstalled(template, path);
-            var label = PathTools.WithNativeSeparators(path);
+            var label = PathTools.ForDisplay(path);
             entries.Add(new MenuEntry(added ? $"{label} ✓" : label, () => model.Install(template, path), Enabled: !added));
         }
 
@@ -89,7 +89,7 @@ public sealed class TemplateCardModel
         Template = template;
         Target = target;
         TargetPath = target ?? template.FolderPath;
-        TargetName = FolderPaths.Stored(PathTools.ExpandTilde(TargetPath));
+        TargetName = PathTools.ForDisplay(TargetPath);
         AddCommand = new RelayCommand(Add);
         MoreMenu = new MenuSource(() => TemplateStyle.AddToFolderEntries(model, template));
     }

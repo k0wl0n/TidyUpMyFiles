@@ -7,6 +7,8 @@ Each release's notes on [GitHub Releases](../../releases) are generated from the
 
 ### Changed
 
+- `.exe`, `.msi`, `.msix`, `.appx` and `.appinstaller` files now count as installers, so a rules file shared
+  with Windows sorts them the same way.
 - New look in plain macOS grays that follows the system's light or dark mode, with colour only for
   actions (the system accent colour), done (green) and information (teal). It replaces the violet-teal
   gradient, which was always dark.

@@ -19,7 +19,7 @@ public enum FileKind: String, Codable, CaseIterable, Sendable {
         (.image, ["png", "jpg", "jpeg", "gif", "heic", "heif", "tif", "tiff", "bmp", "webp", "svg",
                   "avif", "ico", "psd", "raw", "cr2", "cr3", "nef", "arw", "dng"]),
         (.archive, ["zip", "tar", "gz", "tgz", "bz2", "tbz", "xz", "txz", "7z", "rar", "zst", "lz", "lzma"]),
-        (.installer, ["dmg", "pkg", "mpkg"]),
+        (.installer, ["dmg", "pkg", "mpkg", "exe", "msi", "msix", "appx", "appinstaller"]),
         (.video, ["mp4", "mov", "m4v", "avi", "mkv", "webm", "wmv", "flv", "mpg", "mpeg", "3gp"]),
         (.audio, ["mp3", "m4a", "aac", "wav", "flac", "aif", "aiff", "ogg", "opus", "wma", "caf"]),
         (.document, ["doc", "docx", "pages", "txt", "rtf", "rtfd", "md", "odt", "tex", "dotx"]),

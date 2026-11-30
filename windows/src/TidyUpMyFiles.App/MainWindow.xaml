@@ -1,0 +1,182 @@
+<Window x:Class="TidyUpMyFiles.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:TidyUpMyFiles.App"
+        Title="TidyUpMyFiles"
+        Width="1120" Height="720" MinWidth="940" MinHeight="600"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource BackgroundBrush}"
+        Icon="Assets/TidyUpMyFiles.ico">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="VisibleWhenTrue" />
+        <local:NullToCollapsedConverter x:Key="VisibleWhenSet" />
+    </Window.Resources>
+
+    <Grid x:Name="Root" Background="{DynamicResource BackgroundBrush}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="220" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Sidebar: logo, sections, watching status. -->
+        <Border Grid.Column="0" Background="{DynamicResource SidebarBrush}">
+            <DockPanel Margin="12">
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="8,14,8,18">
+                    <Image Source="Assets/TidyUpMyFiles.png" Width="34" Height="34" RenderOptions.BitmapScalingMode="HighQuality" />
+                    <TextBlock Text="TidyUpMyFiles" FontSize="18" FontWeight="Bold" Margin="10,0,0,0" VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                </StackPanel>
+
+                <Border DockPanel.Dock="Bottom" Style="{StaticResource Card}" CornerRadius="12" Padding="10,8"
+                        ToolTip="Watching means new files in your folders are handled as they arrive. Pause stops that until you resume.">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Command="{Binding TogglePauseCommand}"
+                                VerticalAlignment="Center">
+                            <Button.Content>
+                                <TextBlock>
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Text" Value="Pause" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Paused}" Value="True">
+                                                    <Setter Property="Text" Value="Resume" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Button.Content>
+                        </Button>
+                        <Grid Width="10" Margin="0,0,8,0" VerticalAlignment="Center">
+                            <Ellipse Width="8" Height="8">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Setter Property="Fill" Value="{DynamicResource DoneBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Paused}" Value="True">
+                                                <Setter Property="Fill" Value="{DynamicResource WarningBrush}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding ShowsWork}" Value="True">
+                                                <Setter Property="Fill" Value="{DynamicResource InfoBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
+                        </Grid>
+                        <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                    </DockPanel>
+                </Border>
+
+                <ListBox x:Name="SectionList" Background="Transparent" BorderThickness="0"
+                         SelectedValuePath="Section" SelectedValue="{Binding Section, Mode=TwoWay}"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="ToolTip" Value="{Binding Tooltip}" />
+                            <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+                            <Setter Property="Margin" Value="0,1" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Border x:Name="Row" Background="Transparent" CornerRadius="10" Padding="10,7">
+                                            <ContentPresenter />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource RowFillActiveBrush}" />
+                                            </Trigger>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource SidebarSelectedBrush}" />
+                                            </Trigger>
+                                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                                <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource AccentTextBrush}" />
+                                                <Setter TargetName="Row" Property="BorderThickness" Value="1" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate DataType="{x:Type local:SectionItem}">
+                            <DockPanel>
+                                <Border DockPanel.Dock="Left" Width="24" Height="24" CornerRadius="7" Background="{Binding Tile}">
+                                    <TextBlock Text="{Binding Glyph}" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="White"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <Border DockPanel.Dock="Right" CornerRadius="9" Padding="7,1" VerticalAlignment="Center"
+                                        Background="{DynamicResource SectionOverviewBrush}"
+                                        Visibility="{Binding Badge, Converter={StaticResource VisibleWhenSet}}">
+                                    <TextBlock Text="{Binding Badge}" FontSize="11" FontWeight="Bold" Foreground="White" />
+                                </Border>
+                                <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="Medium" Margin="10,0,0,0"
+                                           VerticalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}" />
+                            </DockPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+        </Border>
+
+        <!-- Content: header, work banner, the section, and the latest message. -->
+        <DockPanel Grid.Column="1" Margin="26,24,26,20">
+            <DockPanel x:Name="Header" DockPanel.Dock="Top" Margin="0,0,0,18">
+                <Border x:Name="HeaderTile" Width="42" Height="42" CornerRadius="12">
+                    <TextBlock x:Name="HeaderGlyph" FontFamily="{StaticResource IconFont}" FontSize="20" Foreground="White"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
+                    <TextBlock x:Name="HeaderTitle" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock x:Name="HeaderSubtitle" Style="{StaticResource SecondaryText}" />
+                </StackPanel>
+            </DockPanel>
+
+            <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Margin="0,0,0,18"
+                    Visibility="{Binding ShowsWork, Converter={StaticResource VisibleWhenTrue}}">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Cancel" Command="{Binding CancelWorkCommand}" Margin="14,0,0,0"
+                            VerticalAlignment="Center" IsCancel="True"
+                            Visibility="{Binding Busy, Converter={StaticResource VisibleWhenTrue}}"
+                            ToolTip="Stops after the current item; finished steps can be undone" />
+                    <StackPanel>
+                        <TextBlock Text="{Binding WorkTitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <TextBlock Text="{Binding WorkDetail}" Style="{StaticResource SecondaryText}" FontSize="12" Margin="0,2,0,6"
+                                   TextTrimming="CharacterEllipsis" />
+                        <ProgressBar x:Name="WorkProgressBar" Height="4" Maximum="1" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <Border DockPanel.Dock="Bottom" Style="{StaticResource Card}" Margin="0,18,0,0"
+                    Visibility="{Binding Message, Converter={StaticResource VisibleWhenSet}}">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Left" Text="&#xE946;" FontFamily="{StaticResource IconFont}" FontSize="16"
+                               Foreground="{DynamicResource InfoBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <Button DockPanel.Dock="Right" Content="Dismiss" Command="{Binding DismissMessageCommand}" Margin="8,0,0,0"
+                            VerticalAlignment="Center" />
+                    <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding MessageActions}" VerticalAlignment="Center">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type local:MessageAction}">
+                                <Button Content="{Binding Title}" Margin="8,0,0,0" Style="{DynamicResource AccentButtonStyle}"
+                                        Command="{Binding DataContext.HandleMessageActionCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        CommandParameter="{Binding}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="{Binding Message}" TextWrapping="Wrap" MaxHeight="60" TextTrimming="CharacterEllipsis"
+                               VerticalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}" />
+                </DockPanel>
+            </Border>
+
+            <ContentControl x:Name="SectionContent" Focusable="False" />
+        </DockPanel>
+    </Grid>
+</Window>

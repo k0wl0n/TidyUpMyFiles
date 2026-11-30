@@ -5,6 +5,7 @@
     <Project Path="src/TidyUpMyFiles.App/TidyUpMyFiles.App.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/TidyUpMyFiles.App.Tests/TidyUpMyFiles.App.Tests.csproj" />
     <Project Path="tests/TidyUpMyFiles.Core.Tests/TidyUpMyFiles.Core.Tests.csproj" />
   </Folder>
 </Solution>

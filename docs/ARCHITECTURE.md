@@ -86,6 +86,8 @@ macos/scripts/render-homebrew.sh    Homebrew formula and cask for a release
   `TIDYUP_APPEARANCE=light` or `dark` forces that look instead of following the system.
 - `TIDYUP_SHOT_SCENE` (with `--screenshot`) stages states for documentation pictures, such as
   `rule-editor`, `rules-folder`, `report`, `menu`, `ai-suggestions`, `preview-folded`.
+- The Windows app takes the same switch and variables: `TidyUpMyFiles.exe --screenshot shot.png`. It exits
+  with 1 instead of saving an empty picture when Windows draws nothing (a locked or disconnected session).
 - `TIDYUP_DEMO_HOME` and `TIDYUP_HOME`: see [CLI.md](CLI.md#environment).
 - AI agents connect through `tidyup mcp`: see [MCP.md](MCP.md). Rule changes they make are saved to
   `rules.yaml`, and the running app reloads the file when it changes outside the app.

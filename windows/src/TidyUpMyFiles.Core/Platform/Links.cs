@@ -1,0 +1,102 @@
+using System.Buffers.Binary;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Text;
+using Microsoft.Win32.SafeHandles;
+
+namespace TidyUpMyFiles.Core.Platform;
+
+/// <summary>Recreates symbolic links and directory junctions as links, so copies never walk into them.</summary>
+internal static class Links
+{
+    private const uint MountPointTag = 0xA000_0003;
+    private const uint SetReparsePoint = 0x0009_00A4;
+    private const uint GenericWrite = 0x4000_0000;
+    private const uint OpenExisting = 3;
+    private const uint BackupSemantics = 0x0200_0000;
+    private const uint OpenReparsePoint = 0x0020_0000;
+
+    /// <summary>
+    /// Makes <paramref name="linkPath"/> point where <paramref name="original"/> points. Folder links to a full local
+    /// path become junctions (no special rights needed); others become symbolic links, which Windows may refuse.
+    /// </summary>
+    public static void CopyLink(FileSystemInfo original, string linkPath)
+    {
+        var target = original.LinkTarget ?? throw new IOException($"{original.FullName} is not a link");
+        if (original is not DirectoryInfo)
+        {
+            File.CreateSymbolicLink(linkPath, target);
+            return;
+        }
+
+        var isLocalFullPath = Path.IsPathFullyQualified(target) && !target.StartsWith(@"\\", StringComparison.Ordinal);
+        if (isLocalFullPath)
+        {
+            CreateJunction(linkPath, target);
+        }
+        else
+        {
+            Directory.CreateSymbolicLink(linkPath, target);
+        }
+    }
+
+    public static void CreateJunction(string linkPath, string target)
+    {
+        Directory.CreateDirectory(linkPath);
+        try
+        {
+            using var handle = NativeMethods.CreateFileW(linkPath, GenericWrite, 0, IntPtr.Zero, OpenExisting,
+                BackupSemantics | OpenReparsePoint, IntPtr.Zero);
+            if (handle.IsInvalid)
+            {
+                throw new IOException($"Couldn't make the link {linkPath}", new Win32Exception(Marshal.GetLastWin32Error()));
+            }
+
+            var buffer = MountPointBuffer(Path.GetFullPath(target));
+            if (!NativeMethods.DeviceIoControl(handle, SetReparsePoint, buffer, buffer.Length, IntPtr.Zero, 0, out _, IntPtr.Zero))
+            {
+                throw new IOException($"Couldn't make the link {linkPath}", new Win32Exception(Marshal.GetLastWin32Error()));
+            }
+        }
+        catch
+        {
+            // Only the empty folder made a moment ago is removed, never anything that was there before.
+            if (Directory.Exists(linkPath) && !Directory.EnumerateFileSystemEntries(linkPath).Any())
+            {
+                Directory.Delete(linkPath);
+            }
+
+            throw;
+        }
+    }
+
+    /// <summary>REPARSE_DATA_BUFFER for a mount point: tag, sizes, then "\??\target" and the printable target, each null-terminated.</summary>
+    private static byte[] MountPointBuffer(string target)
+    {
+        var substitute = Encoding.Unicode.GetBytes(@"\??\" + target);
+        var print = Encoding.Unicode.GetBytes(target);
+        var dataLength = 8 + substitute.Length + 2 + print.Length + 2;
+        var buffer = new byte[8 + dataLength];
+        BinaryPrimitives.WriteUInt32LittleEndian(buffer.AsSpan(0), MountPointTag);
+        BinaryPrimitives.WriteUInt16LittleEndian(buffer.AsSpan(4), (ushort)dataLength);
+        BinaryPrimitives.WriteUInt16LittleEndian(buffer.AsSpan(8), 0);
+        BinaryPrimitives.WriteUInt16LittleEndian(buffer.AsSpan(10), (ushort)substitute.Length);
+        BinaryPrimitives.WriteUInt16LittleEndian(buffer.AsSpan(12), (ushort)(substitute.Length + 2));
+        BinaryPrimitives.WriteUInt16LittleEndian(buffer.AsSpan(14), (ushort)print.Length);
+        substitute.CopyTo(buffer, 16);
+        print.CopyTo(buffer, 16 + substitute.Length + 2);
+        return buffer;
+    }
+
+    private static class NativeMethods
+    {
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+        public static extern SafeFileHandle CreateFileW(string fileName, uint access, uint share, IntPtr security,
+            uint creation, uint flags, IntPtr template);
+
+        [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool DeviceIoControl(SafeFileHandle device, uint code, byte[] input, int inputSize,
+            IntPtr output, int outputSize, out int returned, IntPtr overlapped);
+    }
+}

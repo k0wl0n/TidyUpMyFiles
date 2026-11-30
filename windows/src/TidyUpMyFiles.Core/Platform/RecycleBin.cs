@@ -17,6 +17,9 @@ public sealed class NoRecycleBinException(string path)
     }
 }
 
+/// <summary>Recycling failed; the message is already in plain words and the item stayed where it was.</summary>
+public sealed class RecycleFailedException(string message, int hresult) : IOException(message, hresult);
+
 /// <summary>
 /// Sends items to the Recycle Bin with the shell's <c>IFileOperation</c> (what Explorer uses) and returns the
 /// <c>$R…</c> path the item got there, so undo can move it back. It never deletes: drives without a Recycle Bin
@@ -37,6 +40,23 @@ internal static class RecycleBin
 
     private const uint SigdnFileSysPath = 0x8005_8000;
     private const int ErrorCancelled = unchecked((int)0x8007_04C7);
+
+    private const int Win32FileNotFound = unchecked((int)0x8007_0002);
+    private const int Win32PathNotFound = unchecked((int)0x8007_0003);
+    private const int Win32AccessDenied = unchecked((int)0x8007_0005);
+    private const int Win32SharingViolation = unchecked((int)0x8007_0020);
+    private const int Win32LockViolation = unchecked((int)0x8007_0021);
+    private const int Win32FileNameTooLong = unchecked((int)0x8007_00CE);
+    private const int CopyEngineAccessDeniedSource = unchecked((int)0x8027_0021);
+    private const int CopyEngineAccessDeniedDestination = unchecked((int)0x8027_0022);
+    private const int CopyEnginePathTooDeepSource = unchecked((int)0x8027_0023);
+    private const int CopyEnginePathTooDeepDestination = unchecked((int)0x8027_0024);
+    private const int CopyEngineSharingViolationSource = unchecked((int)0x8027_0027);
+    private const int CopyEngineSharingViolationDestination = unchecked((int)0x8027_0028);
+    private const int CopyEngineRecycleForceNuke = unchecked((int)0x8027_0036);
+    private const int CopyEngineRecycleSizeTooBig = unchecked((int)0x8027_0037);
+    private const int CopyEngineRecyclePathTooLong = unchecked((int)0x8027_0038);
+    private const int CopyEngineRecycleBinNotFound = unchecked((int)0x8027_003A);
 
     private static readonly Guid FileOperationClassId = new("3AD05575-8857-4850-9277-11B85BDB8E09");
 
@@ -63,8 +83,9 @@ internal static class RecycleBin
             {
                 recycled = RecycleOnThisThread(fullPath);
             }
-            catch (Exception exception) when (exception is IOException or COMException or UnauthorizedAccessException
-                                                  or InvalidCastException or ArgumentException)
+#pragma warning disable CA1031 // Anything left unhandled on this thread would end the app; it goes back to the caller.
+            catch (Exception exception)
+#pragma warning restore CA1031
             {
                 failure = ExceptionDispatchInfo.Capture(exception);
             }
@@ -120,7 +141,7 @@ internal static class RecycleBin
             var created = NativeMethods.SHCreateItemFromParsingName(fullPath, IntPtr.Zero, ref itemInterface, out item);
             if (created < 0)
             {
-                throw new IOException($"Couldn't reach {fullPath}: {Marshal.GetExceptionForHR(created)?.Message}", created);
+                throw Failure(fullPath, created);
             }
 
             operation.Advise(sink, out cookie);
@@ -132,7 +153,7 @@ internal static class RecycleBin
             }
             catch (COMException error) when (!sink.RefusedPermanentDelete)
             {
-                throw new IOException($"Couldn't move {Path.GetFileName(fullPath)} to the Recycle Bin: {error.Message}", error.HResult);
+                throw Failure(fullPath, error.HResult);
             }
             catch (COMException)
             {
@@ -167,8 +188,7 @@ internal static class RecycleBin
 
         if (sink.DeleteResult < 0)
         {
-            var reason = Marshal.GetExceptionForHR(sink.DeleteResult)?.Message;
-            throw new IOException($"Couldn't move {Path.GetFileName(fullPath)} to the Recycle Bin: {reason}", sink.DeleteResult);
+            throw Failure(fullPath, sink.DeleteResult);
         }
 
         if (sink.RecycledPath is { } recycled && !stillThere)
@@ -183,6 +203,38 @@ internal static class RecycleBin
 
         // Only possible if the shell broke its promise; it's reported, never hidden.
         throw new IOException($"{fullPath} left its folder but Windows didn't say where it went; look in the Recycle Bin");
+    }
+
+    /// <summary>
+    /// The shell's error codes in plain words. Copy-engine codes (0x8027xxxx) have no system text, so the common
+    /// ones are named here; the rest keep the code so they can be looked up.
+    /// </summary>
+    internal static Exception Failure(string path, int hresult)
+    {
+        var name = Path.GetFileName(path);
+        return hresult switch
+        {
+            CopyEngineRecycleForceNuke or CopyEngineRecycleSizeTooBig or CopyEngineRecycleBinNotFound
+                => new NoRecycleBinException(path),
+            CopyEngineSharingViolationSource or CopyEngineSharingViolationDestination or Win32SharingViolation
+                or Win32LockViolation
+                => new RecycleFailedException($"{name} is in use by another app, so it stayed where it is; close it and try again", hresult),
+            CopyEngineAccessDeniedSource or CopyEngineAccessDeniedDestination or Win32AccessDenied
+                => new RecycleFailedException($"Windows didn't allow moving {name} to the Recycle Bin; check its permissions", hresult),
+            CopyEnginePathTooDeepSource or CopyEnginePathTooDeepDestination or CopyEngineRecyclePathTooLong
+                or Win32FileNameTooLong
+                => new RecycleFailedException($"The path of {name} is too long for the Recycle Bin, so it stayed where it is", hresult),
+            Win32FileNotFound or Win32PathNotFound
+                => new RecycleFailedException($"{name} is no longer there", hresult),
+            _ => new RecycleFailedException(
+                $"Couldn't move {name} to the Recycle Bin (error 0x{hresult:X8}){SystemText(hresult)}", hresult),
+        };
+    }
+
+    private static string SystemText(int hresult)
+    {
+        var text = Marshal.GetExceptionForHR(hresult)?.Message;
+        return string.IsNullOrWhiteSpace(text) || text.Contains($"0x{hresult:X8}", StringComparison.OrdinalIgnoreCase) ? "" : $": {text}";
     }
 
     private static string? FileSystemPath(IShellItem item)

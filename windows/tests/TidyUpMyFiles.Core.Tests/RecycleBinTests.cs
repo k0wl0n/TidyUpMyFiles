@@ -1,4 +1,5 @@
 using TidyUpMyFiles.Core.Execution;
+using TidyUpMyFiles.Core.Platform;
 using Xunit.Abstractions;
 
 namespace TidyUpMyFiles.Core.Tests;
@@ -34,5 +35,32 @@ public sealed class RecycleBinTests(ITestOutputHelper output) : SandboxTest
         // Undo works by moving it back; that also keeps the real Recycle Bin clean.
         File.Move(recycled, file);
         Assert.True(File.Exists(file));
+    }
+
+    [Theory]
+    [InlineData(unchecked((int)0x80270027), "in use")]
+    [InlineData(unchecked((int)0x80270028), "in use")]
+    [InlineData(unchecked((int)0x80070020), "in use")]
+    [InlineData(unchecked((int)0x80270021), "didn't allow")]
+    [InlineData(unchecked((int)0x80070005), "didn't allow")]
+    [InlineData(unchecked((int)0x80270023), "too long")]
+    [InlineData(unchecked((int)0x80270038), "too long")]
+    [InlineData(unchecked((int)0x80070002), "no longer there")]
+    [InlineData(unchecked((int)0x80270099), "error 0x80270099")]
+    public void Failure_PutsShellCodesInPlainWords(int hresult, string expected)
+    {
+        var failure = RecycleBin.Failure(@"C:\Users\someone\Downloads\report.pdf", hresult);
+
+        Assert.IsType<RecycleFailedException>(failure);
+        Assert.Contains(expected, failure.Message, StringComparison.Ordinal);
+        Assert.Contains("report.pdf", failure.Message, StringComparison.Ordinal);
+        Assert.Equal(failure.Message, ActionExecutor.PlainWords(failure));
+    }
+
+    [Fact]
+    public void Failure_ForANukeOrMissingBin_IsNoRecycleBin()
+    {
+        Assert.IsType<NoRecycleBinException>(RecycleBin.Failure(@"D:\big.iso", unchecked((int)0x80270037)));
+        Assert.IsType<NoRecycleBinException>(RecycleBin.Failure(@"D:\big.iso", unchecked((int)0x8027003A)));
     }
 }

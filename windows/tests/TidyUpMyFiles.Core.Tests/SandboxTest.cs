@@ -16,8 +16,18 @@ public sealed class SandboxTrash(string folder) : ITrashProvider
     /// <summary>When set, behaves like a drive without a Recycle Bin: throws and leaves the item alone.</summary>
     public bool HasNoRecycleBin { get; set; }
 
-    public string Trash(string path) =>
-        HasNoRecycleBin ? throw new NoRecycleBinException(path) : inner.Trash(path);
+    /// <summary>When set, recycling throws this (and leaves the item alone).</summary>
+    public Exception? FailWith { get; set; }
+
+    public string Trash(string path)
+    {
+        if (HasNoRecycleBin)
+        {
+            throw new NoRecycleBinException(path);
+        }
+
+        return FailWith is { } failure ? throw failure : inner.Trash(path);
+    }
 }
 
 public sealed class NoOpener : IFileOpener

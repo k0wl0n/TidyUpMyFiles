@@ -162,37 +162,113 @@ public sealed class ActionExecutor
             return StepEnd.Next;
         }
 
-        switch (Resolve(planned, action.Conflict ?? ConflictPolicy.Rename, run.Rule))
+        switch (Resolve(planned, action.Conflict ?? ConflictPolicy.Rename, run.Rule, source))
         {
             case Resolution.Skip skip:
                 Log(run, action, source, ActivityStatus.Skipped, planned, skip.Reason);
                 return StepEnd.StopRule;
             case Resolution.Use use when action is RuleAction.Move:
-                MoveItem(source, use.Target);
-                run.Current = run.Current with { Path = use.Target };
-                run.ProducedPaths.Add(use.Target);
-                Log(run, action, source, ActivityStatus.Done, use.Target, undo: new UndoInfo
-                {
-                    Kind = UndoKind.MoveBack,
-                    OriginalPath = source,
-                    CurrentPath = use.Target,
-                    DisplacedTrashPath = use.Displaced,
-                });
-                return StepEnd.Next;
+                return Apply(action, source, use, run, UndoKind.MoveBack, () => MoveItem(source, use.Target));
             case Resolution.Use use:
-                CopyItem(source, use.Target);
-                run.ProducedPaths.Add(use.Target);
-                Log(run, action, source, ActivityStatus.Done, use.Target, undo: new UndoInfo
-                {
-                    Kind = UndoKind.TrashCopy,
-                    OriginalPath = source,
-                    CurrentPath = use.Target,
-                    DisplacedTrashPath = use.Displaced,
-                });
-                return StepEnd.Next;
+                var skippedLinks = new List<string>();
+                return Apply(action, source, use, run, UndoKind.TrashCopy, () => CopyItem(source, use.Target, skippedLinks), skippedLinks);
             default:
                 throw new InvalidOperationException("Unknown resolution");
         }
+    }
+
+    /// <summary>
+    /// Runs the move, copy or rename and logs it with undo data. If it fails, an unfinished copy goes to the Recycle
+    /// Bin and an item that was moved out of the way is put back; whatever can't be put back is named in the
+    /// <c>Failed</c> record (with undo data), so nothing is left where nobody knows about it.
+    /// </summary>
+    private StepEnd Apply(RuleAction action, string source, Resolution.Use use, Run run, UndoKind kind, Action change,
+        IReadOnlyList<string>? skippedLinks = null)
+    {
+        try
+        {
+            change();
+        }
+#pragma warning disable CA1031 // The failure is logged below; it must never leave a displaced item unrecorded.
+        catch (Exception failure)
+#pragma warning restore CA1031
+        {
+            LogFailedChange(action, source, use, run, kind, failure);
+            return StepEnd.StopAll;
+        }
+
+        if (kind == UndoKind.MoveBack)
+        {
+            run.Current = run.Current with { Path = use.Target };
+        }
+
+        run.ProducedPaths.Add(use.Target);
+        var note = skippedLinks is { Count: > 0 }
+            ? $"Links not copied (Windows didn't allow making them): {string.Join(", ", skippedLinks)}"
+            : "";
+        Log(run, action, source, ActivityStatus.Done, use.Target, note, new UndoInfo
+        {
+            Kind = kind,
+            OriginalPath = source,
+            CurrentPath = use.Target,
+            DisplacedTrashPath = use.Displaced,
+        });
+        return StepEnd.Next;
+    }
+
+    private void LogFailedChange(RuleAction action, string source, Resolution.Use use, Run run, UndoKind kind, Exception failure)
+    {
+        var notes = new List<string> { PlainWords(failure) };
+        string? unfinishedCopy = null;
+        if (kind == UndoKind.TrashCopy && Exists(use.Target))
+        {
+            try
+            {
+                notes.Add($"The unfinished copy went to the Recycle Bin ({trash.Trash(use.Target)}).");
+            }
+#pragma warning disable CA1031 // Reported in the record instead.
+            catch (Exception exception)
+#pragma warning restore CA1031
+            {
+                unfinishedCopy = use.Target;
+                notes.Add($"The unfinished copy is still at {use.Target} ({PlainWords(exception)}).");
+            }
+        }
+
+        string? displacedLeft = null;
+        if (use.Displaced is { } displaced)
+        {
+            try
+            {
+                if (Exists(use.Target))
+                {
+                    throw new ExecutionException($"{use.Target} is taken");
+                }
+
+                MoveItem(displaced, use.Target);
+                notes.Add($"The {Path.GetFileName(use.Target)} that was there is back in place.");
+            }
+#pragma warning disable CA1031 // Reported in the record instead.
+            catch (Exception exception)
+#pragma warning restore CA1031
+            {
+                displacedLeft = displaced;
+                notes.Add($"The {Path.GetFileName(use.Target)} that was there is now at {displaced} ({PlainWords(exception)}).");
+            }
+        }
+
+        // Same shape as a finished step: undo sends CurrentPath away (a copy) or back (a move that didn't
+        // happen, so CurrentPath is the source itself), then returns DisplacedTrashPath to the target's name.
+        var undo = unfinishedCopy is null && displacedLeft is null
+            ? null
+            : new UndoInfo
+            {
+                Kind = kind,
+                OriginalPath = source,
+                CurrentPath = unfinishedCopy ?? source,
+                DisplacedTrashPath = displacedLeft,
+            };
+        Log(run, action, source, ActivityStatus.Failed, use.Target, string.Join(" ", notes), undo);
     }
 
     private StepEnd Rename(RuleAction.Rename rename, string source, string? planned, Run run)
@@ -218,7 +294,7 @@ public sealed class ActionExecutor
             // A case-only change ("report.PDF" to "report.pdf") is the same file on NTFS, not a conflict.
             resolution = PathTools.SamePath(planned, source)
                 ? new Resolution.Use(planned, null)
-                : Resolve(planned, rename.OnConflict, run.Rule);
+                : Resolve(planned, rename.OnConflict, run.Rule, source);
         }
 
         switch (resolution)
@@ -231,25 +307,17 @@ public sealed class ActionExecutor
                 return StepEnd.Next;
             case Resolution.Use use:
                 guardrail.Check(use.Target);
-                if (PathTools.SamePath(use.Target, source))
+                return Apply(rename, source, use, run, UndoKind.MoveBack, () =>
                 {
-                    RenameCaseOnly(source, use.Target);
-                }
-                else
-                {
-                    MoveItem(source, use.Target);
-                }
-
-                run.Current = run.Current with { Path = use.Target };
-                run.ProducedPaths.Add(use.Target);
-                Log(run, rename, source, ActivityStatus.Done, use.Target, undo: new UndoInfo
-                {
-                    Kind = UndoKind.MoveBack,
-                    OriginalPath = source,
-                    CurrentPath = use.Target,
-                    DisplacedTrashPath = use.Displaced,
+                    if (PathTools.SamePath(use.Target, source))
+                    {
+                        RenameCaseOnly(source, use.Target);
+                    }
+                    else
+                    {
+                        MoveItem(source, use.Target);
+                    }
                 });
-                return StepEnd.Next;
             default:
                 throw new InvalidOperationException("Unknown resolution");
         }
@@ -268,7 +336,7 @@ public sealed class ActionExecutor
         return StepEnd.StopAll;
     }
 
-    private Resolution Resolve(string target, ConflictPolicy policy, Rule rule)
+    private Resolution Resolve(string target, ConflictPolicy policy, Rule rule, string source)
     {
         if (!Exists(target))
         {
@@ -276,6 +344,12 @@ public sealed class ActionExecutor
         }
 
         var name = Path.GetFileName(target);
+        var displacesSource = PathTools.SamePath(target, source) || PathTools.IsInside(source, target);
+        if (displacesSource && policy is ConflictPolicy.Overwrite or ConflictPolicy.RenameExisting)
+        {
+            return new Resolution.Skip($"{name} can't be moved out of the way because {Path.GetFileName(source)} is inside it");
+        }
+
         switch (policy)
         {
             case ConflictPolicy.Skip:
@@ -386,9 +460,25 @@ public sealed class ActionExecutor
         }
     }
 
-    private static void CopyItem(string source, string target)
+    /// <summary>Links (symbolic links, junctions) are copied as links and never followed, like the macOS copy.</summary>
+    private static void CopyItem(string source, string target, List<string> skippedLinks)
     {
-        if (!Directory.Exists(source))
+        var info = Directory.Exists(source) ? new DirectoryInfo(source) : (FileSystemInfo)new FileInfo(source);
+        if (info.LinkTarget is not null)
+        {
+            try
+            {
+                Links.CopyLink(info, target);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                skippedLinks.Add(info.Name);
+            }
+
+            return;
+        }
+
+        if (info is FileInfo)
         {
             File.Copy(source, target, overwrite: false);
             return;
@@ -397,7 +487,7 @@ public sealed class ActionExecutor
         Directory.CreateDirectory(target);
         foreach (var entry in new DirectoryInfo(source).EnumerateFileSystemInfos())
         {
-            CopyItem(entry.FullName, Path.Combine(target, entry.Name));
+            CopyItem(entry.FullName, Path.Combine(target, entry.Name), skippedLinks);
         }
     }
 
@@ -441,7 +531,7 @@ public sealed class ActionExecutor
     /// <summary>A short, readable reason for the activity log instead of a raw system error dump.</summary>
     public static string PlainWords(Exception exception) => exception switch
     {
-        NoRecycleBinException or SafetyRefusal or ExecutionException => exception.Message,
+        NoRecycleBinException or RecycleFailedException or SafetyRefusal or ExecutionException => exception.Message,
         FileNotFoundException or DirectoryNotFoundException => $"{exception.Message} (it's no longer there)",
         UnauthorizedAccessException => $"{exception.Message} (Windows didn't allow it; check the file's permissions)",
         IOException { HResult: SharingViolation or LockViolation } =>

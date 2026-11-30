@@ -12,6 +12,9 @@ public static class CredentialStore
     private const uint GenericType = 1;
     private const uint PersistLocalMachine = 2;
 
+    /// <summary>Windows Credential Manager keeps at most 2560 bytes per entry; keys are stored as UTF-16.</summary>
+    public const int MaxKeyLength = 1280;
+
     public static string? Read(AIProviderKind kind) => Read(kind, DefaultPrefix);
 
     /// <summary>Returns false when Windows refuses the entry (for example a key that is too long).</summary>
@@ -54,10 +57,16 @@ public static class CredentialStore
 
     internal static bool Save(AIProviderKind kind, string key, string prefix)
     {
-        Delete(kind, prefix);
         if (string.IsNullOrEmpty(key))
         {
+            Delete(kind, prefix);
             return true;
+        }
+
+        // Nothing is removed first: CredWrite replaces the old entry only when the new one is accepted.
+        if (key.Length > MaxKeyLength)
+        {
+            return false;
         }
 
         var bytes = Encoding.Unicode.GetBytes(key);

@@ -1,0 +1,78 @@
+<UserControl x:Class="TidyUpMyFiles.App.Views.GeneralView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Settings (DataContext: GeneralModel): watching, scripts, notifications, startup, storage, import and export. -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+        <StackPanel MaxWidth="720" HorizontalAlignment="Left">
+            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="Watching" Style="{StaticResource Heading}" />
+                    <CheckBox Content="Pause all watching" IsChecked="{Binding Paused}" Margin="0,10,0,0" />
+                    <DockPanel Margin="0,10,0,0">
+                        <TextBlock Text="Wait until a file stops changing for" VerticalAlignment="Center" Style="{StaticResource Primary}" />
+                        <TextBox Width="50" Margin="8,0" Text="{Binding StableSecondsText, UpdateSourceTrigger=PropertyChanged}"
+                                 AutomationProperties.Name="Seconds to wait" />
+                        <TextBlock Text="seconds (1 to 30)" VerticalAlignment="Center" Style="{StaticResource Caption}" />
+                    </DockPanel>
+                    <TextBlock Text="{Binding StableSecondsError}" Style="{StaticResource ErrorText}" Visibility="{Binding StableSecondsError, Converter={StaticResource VisibleWhenSet}}" />
+                    <DockPanel Margin="0,10,0,0">
+                        <TextBlock Text="Re-check folders every" VerticalAlignment="Center" Style="{StaticResource Primary}" />
+                        <TextBox Width="60" Margin="8,0" Text="{Binding RescanMinutesText, UpdateSourceTrigger=PropertyChanged}"
+                                 AutomationProperties.Name="Minutes between checks" />
+                        <TextBlock Text="minutes (1 to 1440), for rules about age" VerticalAlignment="Center" Style="{StaticResource Caption}" />
+                    </DockPanel>
+                    <TextBlock Text="{Binding RescanMinutesError}" Style="{StaticResource ErrorText}" Visibility="{Binding RescanMinutesError, Converter={StaticResource VisibleWhenSet}}" />
+                    <TextBlock Style="{StaticResource Caption}" Margin="0,10,0,0"
+                               Text="Files still downloading (.crdownload, .part, .tmp), hidden files, system folders, AppData, .git folders and apps are never touched." />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="Scripts" Style="{StaticResource Heading}" />
+                    <CheckBox Content="Allow “Run script” steps" IsChecked="{Binding AllowScripts}" Margin="0,10,0,0"
+                              ToolTip="Rules can run a script on a file. Off unless you trust the script." />
+                    <CheckBox Content="Allow “Run a Shortcut” steps" IsChecked="{Binding AllowShortcuts, Mode=OneWay}" IsEnabled="False" Margin="0,8,0,0" />
+                    <TextBlock Text="Mac only" Style="{StaticResource Caption}" Margin="22,0,0,0" />
+                    <TextBlock Style="{StaticResource WarningText}" Margin="0,10,0,0"
+                               Text="&#x26A0; Scripts run with your permissions and can't be undone. Leave this off unless you wrote the script." />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="Notifications and startup" Style="{StaticResource Heading}" />
+                    <CheckBox Content="Tell me when files are tidied in the background" IsChecked="{Binding NotifyAfterBackgroundRuns}" Margin="0,10,0,0" />
+                    <CheckBox Content="Start TidyUpMyFiles when I sign in to Windows" IsChecked="{Binding LaunchAtLoginEnabled}" Margin="0,8,0,0" />
+                    <TextBlock Text="{Binding LaunchMessage}" Style="{StaticResource ErrorText}" Visibility="{Binding LaunchMessage, Converter={StaticResource VisibleWhenSet}}" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="Where things are kept" Style="{StaticResource Heading}" />
+                    <TextBlock Margin="0,10,0,0" Style="{StaticResource Primary}"><Run Text="Rules: " /><Run Text="{Binding RulesPath, Mode=OneWay}" /></TextBlock>
+                    <TextBlock Style="{StaticResource Primary}"><Run Text="Activity: " /><Run Text="{Binding DatabasePath, Mode=OneWay}" /></TextBlock>
+                    <TextBlock Style="{StaticResource Primary}"><Run Text="Log files: " /><Run Text="{Binding LogsPath, Mode=OneWay}" /></TextBlock>
+                    <Button Content="Open Data Folder" Command="{Binding OpenDataFolderCommand}" HorizontalAlignment="Left" Margin="0,10,0,0" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="Import and export" Style="{StaticResource Heading}" />
+                    <TextBlock Style="{StaticResource Caption}" Margin="0,4,0,10"
+                               Text="Rules are plain text (YAML), so you can keep them in git or share them. Importing keeps a copy of your current rules first." />
+                    <StackPanel Orientation="Horizontal">
+                        <Button Content="Export Rules…" Command="{Binding ExportCommand}" Margin="0,0,8,0" />
+                        <Button Content="Import and Add…" Command="{Binding ImportAddCommand}" Margin="0,0,8,0" />
+                        <Button Content="Import and Replace…" Command="{Binding ImportReplaceCommand}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <TextBlock Style="{StaticResource Caption}" Margin="4,0,0,0"
+                       Text="TidyUpMyFiles is free and open source (MIT). Every feature is included: no trial, no account, no telemetry." />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

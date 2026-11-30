@@ -77,6 +77,18 @@ public sealed class ViewsSmokeTests : IDisposable
             window.UpdateLayout();
             Assert.Contains(Descendants<TextBlock>(window), text => text.Text == "Ready when you are.");
 
+            window.StageScene("smart-trash");
+            window.UpdateLayout();
+            Assert.Contains(Descendants<TextBlock>(window), text => text.Text == "Remove old items from the Recycle Bin");
+
+            window.StageScene("ai-suggestions");
+            window.UpdateLayout();
+            Assert.Contains(Descendants<TextBlock>(window), text => text.Text == "AI sorting (optional)");
+
+            window.StageScene("general");
+            window.UpdateLayout();
+            Assert.Contains(Descendants<CheckBox>(window), box => !box.IsEnabled && (string?)box.Content == "Allow “Run a Shortcut” steps");
+
             window.Close();
             PresentationTraceSources.DataBindingSource.Listeners.Remove(bindingErrors);
             Assert.Empty(bindingErrors.Errors);

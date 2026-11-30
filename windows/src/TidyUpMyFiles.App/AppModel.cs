@@ -1415,8 +1415,8 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
 
     public void EmptySmartTrash(SmartTrashPlan plan)
     {
-        Message = EmptyAndLog(plan);
-        RefreshActivity();
+        ArgumentNullException.ThrowIfNull(plan);
+        RunInBackground($"Removing {plan.Items.Count} item(s) from the Recycle Bin", () => EmptyAndLog(plan), RefreshActivity);
     }
 
     /// <summary>Empties the plan and logs each item; safe on any thread. Returns the message to show.</summary>
@@ -1444,7 +1444,14 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
             }
         }
 
-        return $"Smart Trash removed {removed.Count} item(s)" + (failures.Count == 0 ? "." : $", {failures.Count} failed.");
+        if (failures.Count == 0)
+        {
+            return $"Smart Trash removed {removed.Count} item(s).";
+        }
+
+        var reasons = string.Join("; ", failures.Take(3).Select(failure => $"{Path.GetFileName(failure.Item1.OriginalPath ?? failure.Item1.Path)} ({failure.Item2.Message})"));
+        var more = failures.Count > 3 ? $" and {failures.Count - 3} more" : "";
+        return $"Smart Trash removed {removed.Count} item(s); {failures.Count} could not be removed: {reasons}{more}.";
     }
 
     private static ActivityRecord SmartTrashRecord(long batch, TrashItem item, ActivityStatus status, string text) => new()
@@ -1524,15 +1531,18 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
     public void ExportRules()
     {
         var dialog = new SaveFileDialog { FileName = "tidyup-rules.yaml", Filter = "YAML files (*.yaml;*.yml)|*.yaml;*.yml" };
-        if (dialog.ShowDialog() != true)
+        if (dialog.ShowDialog() == true)
         {
-            return;
+            ExportRules(dialog.FileName);
         }
+    }
 
+    public void ExportRules(string path)
+    {
         try
         {
-            File.WriteAllText(dialog.FileName, RulesYaml.Encode(config), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-            Message = $"Exported rules to {RuleEngine.Abbreviate(dialog.FileName)}.";
+            File.WriteAllText(path, RulesYaml.Encode(config), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            Message = $"Exported rules to {RuleEngine.Abbreviate(path)}.";
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
@@ -1540,18 +1550,30 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    /// <summary>Where the rules from before the last import are kept.</summary>
+    public string RulesBackupFile => Path.Combine(Path.GetDirectoryName(options.RulesFile) ?? "", "rules-before-import.yaml");
+
     /// <summary>Adds the file's folders and rules, or replaces everything. Rules keep the mode written in the file.</summary>
     public void ImportRules(bool replace)
     {
         var dialog = new OpenFileDialog { Filter = "YAML files (*.yaml;*.yml)|*.yaml;*.yml|Text files (*.txt)|*.txt|All files (*.*)|*.*" };
-        if (dialog.ShowDialog() != true)
+        if (dialog.ShowDialog() == true)
         {
-            return;
+            ImportRules(dialog.FileName, replace);
         }
+    }
 
+    public void ImportRules(string path, bool replace)
+    {
         try
         {
-            var imported = RulesYaml.Decode(File.ReadAllText(dialog.FileName));
+            // Decoding first means a broken file changes nothing, not even the backup.
+            var imported = RulesYaml.Decode(File.ReadAllText(path));
+            if (!options.ReadOnly)
+            {
+                File.WriteAllText(RulesBackupFile, RulesYaml.Encode(config), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            }
+
             if (replace)
             {
                 Config = imported;

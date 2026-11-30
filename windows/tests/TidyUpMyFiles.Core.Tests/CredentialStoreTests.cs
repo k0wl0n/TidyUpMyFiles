@@ -44,4 +44,22 @@ public sealed class CredentialStoreTests
             CredentialStore.Delete(AIProviderKind.OpenAI, prefix);
         }
     }
+
+    [Fact]
+    public void Save_WhenTheKeyIsTooLong_KeepsTheWorkingKey()
+    {
+        var prefix = $"TidyUpMyFiles AI test/{Guid.NewGuid()}";
+        try
+        {
+            Assert.True(CredentialStore.Save(AIProviderKind.Gemini, "working", prefix));
+
+            Assert.False(CredentialStore.Save(AIProviderKind.Gemini, new string('k', CredentialStore.MaxKeyLength + 1), prefix));
+
+            Assert.Equal("working", CredentialStore.Read(AIProviderKind.Gemini, prefix));
+        }
+        finally
+        {
+            CredentialStore.Delete(AIProviderKind.Gemini, prefix);
+        }
+    }
 }

@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Media;
+using TidyUpMyFiles.App.Platform;
 using TidyUpMyFiles.App.ViewModels;
 using TidyUpMyFiles.App.Views;
 
@@ -19,6 +20,9 @@ public partial class MainWindow : Window
     private RulesView? rulesView;
     private PreviewView? previewView;
     private ActivityView? activityView;
+    private SmartTrashView? smartTrashView;
+    private AIView? aiView;
+    private GeneralView? generalView;
     private RunReportCard? reportCard;
 
     public MainWindow(AppModel model)
@@ -37,6 +41,9 @@ public partial class MainWindow : Window
             rulesView?.Model.Dispose();
             previewView?.Model.Dispose();
             activityView?.Model.Dispose();
+            smartTrashView?.Model.Dispose();
+            aiView?.Model.Dispose();
+            generalView?.Model.Dispose();
             reportCard?.Model.Dispose();
         };
         ShowSection();
@@ -77,6 +84,9 @@ public partial class MainWindow : Window
             AppSection.Rules => RulesScreen,
             AppSection.Preview => PreviewScreen,
             AppSection.Activity => ActivityScreen,
+            AppSection.SmartTrash => SmartTrashScreen,
+            AppSection.Ai => AIScreen,
+            AppSection.General => GeneralScreen,
             _ => ComingNext(section),
         };
     }
@@ -110,6 +120,12 @@ public partial class MainWindow : Window
 
     private ActivityView ActivityScreen => activityView ??= new ActivityView(new ActivityModel(model));
 
+    private SmartTrashView SmartTrashScreen => smartTrashView ??= new SmartTrashView(new SmartTrashModel(model));
+
+    private AIView AIScreen => aiView ??= new AIView(new AIModel(model, new CredentialManagerKeys()));
+
+    private GeneralView GeneralScreen => generalView ??= new GeneralView(new GeneralModel(model, new LaunchAtLogin()));
+
     private RunReportCard ReportScreen => reportCard ??= new RunReportCard(new RunReportModel(model));
 
     /// <summary>Screenshot scenes that open a rule or a folder in Rules, or stage Preview, Activity or the run report.</summary>
@@ -124,6 +140,16 @@ public partial class MainWindow : Window
             case "activity-steps":
                 model.Section = AppSection.Activity;
                 ActivityScreen.Model.Mode = ActivityMode.Steps;
+                break;
+            case "ai-suggestions":
+                model.Section = AppSection.Ai;
+                break;
+            case "smart-trash":
+                model.Section = AppSection.SmartTrash;
+                SmartTrashScreen.Model.StageScene();
+                break;
+            case "general":
+                model.Section = AppSection.General;
                 break;
             case "report" when model.Section == AppSection.Overview:
                 model.Section = AppSection.Activity;

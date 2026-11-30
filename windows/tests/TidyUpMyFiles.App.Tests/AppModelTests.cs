@@ -3,6 +3,7 @@ using System.IO;
 using TidyUpMyFiles.Core.Engine;
 using TidyUpMyFiles.Core.Execution;
 using TidyUpMyFiles.Core.Model;
+using TidyUpMyFiles.Core.Platform;
 using TidyUpMyFiles.Core.Storage;
 using TidyUpMyFiles.Core.Trash;
 using TidyUpMyFiles.App.ViewModels;
@@ -124,6 +125,119 @@ public sealed class AppModelTests : IDisposable
 
         Assert.Null(OnUi(() => model.Message));
         Assert.Equal("Mine", new RulesStore(RulesFile).Load().Folders[0].Rules[0].Name);
+    }
+
+    private sealed class FakeKeyStore : IApiKeyStore
+    {
+        public Dictionary<AIProviderKind, string> Keys { get; } = [];
+
+        public string? Read(AIProviderKind kind) => Keys.GetValueOrDefault(kind);
+
+        public bool Save(AIProviderKind kind, string key)
+        {
+            if (key.Length > CredentialStore.MaxKeyLength)
+            {
+                return false;
+            }
+
+            Keys[kind] = key;
+            return true;
+        }
+
+        public void Delete(AIProviderKind kind) => Keys.Remove(kind);
+    }
+
+    [Fact]
+    public void AIKey_SavedOnlyInCredentialManager()
+    {
+        var keys = new FakeKeyStore();
+        var model = NewModel();
+        var ai = OnUi(() => new AIModel(model, keys));
+
+        OnUi(() =>
+        {
+            ai.Provider = AIProviderKind.OpenAI;
+            ai.SaveKey("sk-secret-123");
+        });
+
+        Assert.Equal("sk-secret-123", keys.Keys[AIProviderKind.OpenAI]);
+        Assert.True(OnUi(() => ai.KeySaved));
+        Assert.True(File.Exists(SettingsFile));
+        Assert.DoesNotContain("sk-secret-123", File.ReadAllText(SettingsFile), StringComparison.Ordinal);
+
+        OnUi(() => ai.SaveKey(new string('k', CredentialStore.MaxKeyLength + 1)));
+
+        Assert.Equal("sk-secret-123", keys.Keys[AIProviderKind.OpenAI]);
+        Assert.True(OnUi(() => ai.KeySaved));
+        Assert.Contains("too long", OnUi(() => ai.KeyMessage), StringComparison.Ordinal);
+
+        OnUi(ai.RemoveKey);
+        Assert.False(OnUi(() => ai.KeySaved));
+        Assert.Empty(keys.Keys);
+    }
+
+    [Fact]
+    public void AllowScripts_DefaultsOff()
+    {
+        var model = NewModel();
+        var declined = false;
+        var general = OnUi(() => new GeneralModel(model, new TidyUpMyFiles.App.Platform.LaunchAtLogin($@"Software\TidyUpMyFilesTests\{Guid.NewGuid()}"))
+        {
+            ConfirmAllowScripts = () => !declined,
+        });
+
+        Assert.False(OnUi(() => general.AllowScripts));
+        Assert.False(OnUi(() => model.Settings.AllowShellScripts));
+        Assert.False(OnUi(() => general.AllowShortcuts));
+
+        declined = true;
+        OnUi(() => general.AllowScripts = true);
+        Assert.False(OnUi(() => model.Settings.AllowShellScripts));
+
+        declined = false;
+        OnUi(() => general.AllowScripts = true);
+        Assert.True(OnUi(() => model.Settings.AllowShellScripts));
+    }
+
+    [Fact]
+    public void RescanMinutes_AcceptsOnlyTheSupportedRange()
+    {
+        var model = NewModel();
+        var general = OnUi(() => new GeneralModel(model, new TidyUpMyFiles.App.Platform.LaunchAtLogin($@"Software\TidyUpMyFilesTests\{Guid.NewGuid()}")));
+
+        OnUi(() => general.RescanMinutesText = "0");
+        Assert.NotNull(OnUi(() => general.RescanMinutesError));
+        Assert.Equal(15, OnUi(() => model.Settings.RescanMinutes));
+
+        OnUi(() => general.RescanMinutesText = "5000");
+        Assert.NotNull(OnUi(() => general.RescanMinutesError));
+
+        OnUi(() => general.RescanMinutesText = "30");
+        Assert.Null(OnUi(() => general.RescanMinutesError));
+        Assert.Equal(30, OnUi(() => model.Settings.RescanMinutes));
+    }
+
+    [Fact]
+    public void ImportExportRules_RoundTrip()
+    {
+        var model = NewModel();
+        var exported = Path.Combine(Root, "shared.yaml");
+        var original = new RulesConfig(Folders: [new WatchedFolder(Inbox, Rules: [NamedRule("Shared")])]);
+        OnUi(() => model.ReplaceConfig(original));
+        OnUi(() => model.ExportRules(exported));
+
+        OnUi(() => model.ReplaceConfig(new RulesConfig(Folders: [])));
+        OnUi(() => model.ImportRules(exported, replace: true));
+
+        Assert.Equal("Shared", OnUi(() => model.Config.Folders.Single().Rules.Single().Name));
+        Assert.True(File.Exists(model.RulesBackupFile));
+        Assert.Equal("Shared", new RulesStore(RulesFile).Load().Folders.Single().Rules.Single().Name);
+
+        var broken = Path.Combine(Root, "broken.yaml");
+        File.WriteAllText(broken, BrokenYaml);
+        OnUi(() => model.ImportRules(broken, replace: true));
+        Assert.Equal("Shared", OnUi(() => model.Config.Folders.Single().Rules.Single().Name));
+        Assert.Contains("nothing changed", OnUi(() => model.Message), StringComparison.Ordinal);
     }
 
     [Fact]

@@ -1,6 +1,7 @@
 using System.Globalization;
 using TidyUpMyFiles.Core.Engine;
 using TidyUpMyFiles.Core.Execution;
+using TidyUpMyFiles.Core.Mcp;
 using TidyUpMyFiles.Core.Model;
 using TidyUpMyFiles.Core.Platform;
 using TidyUpMyFiles.Core.Storage;
@@ -31,8 +32,6 @@ public static class Commands
         """;
 
     private sealed class UsageException : Exception;
-
-    private sealed class McpUnavailableException : Exception;
 
     private sealed class MessageException(string message) : Exception(message);
 
@@ -104,11 +103,6 @@ public static class Commands
             output.WriteLine(Usage);
             return UsageExitCode;
         }
-        catch (McpUnavailableException)
-        {
-            error.WriteLine("tidyup: the MCP server is not available in this version yet");
-            return UsageExitCode;
-        }
 #pragma warning disable CA1031 // Whatever goes wrong is reported as one line; the exit code tells scripts it failed.
         catch (Exception problem)
 #pragma warning restore CA1031
@@ -123,7 +117,8 @@ public static class Commands
         switch (arguments.Command)
         {
             case "mcp":
-                throw new McpUnavailableException();
+                ServeMcp(arguments, output);
+                break;
             case "templates":
                 ListOrAddTemplates(arguments, output);
                 break;
@@ -141,6 +136,23 @@ public static class Commands
                 break;
             default:
                 throw new UsageException();
+        }
+    }
+
+    /// <summary>Answers one JSON-RPC request per input line until stdin closes. Only replies go to stdout.</summary>
+    private static void ServeMcp(Arguments arguments, TextWriter output)
+    {
+        using var store = OpenStore();
+        var server = new McpServer(
+            () => new Organizer(new RulesStore(arguments.RulesFile).Load(), new SettingsStore().Load(), store, AppPaths.DefaultTrash(), new SystemOpener()),
+            new RulesStore(arguments.RulesFile));
+        while (Console.In.ReadLine() is { } line)
+        {
+            if (server.Handle(line) is { } reply)
+            {
+                output.Write(reply + '\n');
+                output.Flush();
+            }
         }
     }
 

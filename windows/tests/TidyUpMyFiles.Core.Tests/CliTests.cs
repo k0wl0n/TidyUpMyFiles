@@ -176,12 +176,28 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
-    public void Mcp_NotAvailableYet_ExitCode64()
+    public void Mcp_AnswersJsonRpcLinesOnStandardOutput()
     {
-        var (code, _, error) = Run("mcp");
+        var previousInput = Console.In;
+        Console.SetIn(new StringReader(
+            """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}""" + Environment.NewLine
+            + """{"jsonrpc":"2.0","method":"notifications/initialized"}""" + Environment.NewLine
+            + """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_rules","arguments":{}}}""" + Environment.NewLine));
+        try
+        {
+            var (code, output, error) = Run("mcp");
 
-        Assert.Equal(64, code);
-        Assert.Contains("not available", error);
+            Assert.Equal(0, code);
+            Assert.Equal("", error);
+            var lines = output.Split((char)10, StringSplitOptions.RemoveEmptyEntries);
+            Assert.Equal(2, lines.Length);
+            Assert.Contains("\"name\":\"tidyup\"", lines[0]);
+            Assert.Contains("No watched folders yet", lines[1]);
+        }
+        finally
+        {
+            Console.SetIn(previousInput);
+        }
     }
 
     [Fact]

@@ -219,7 +219,7 @@ public static class Commands
         }
 
         var wanted = PathTools.Canonical(PathTools.ExpandTilde(filter));
-        var found = config.Folders.Where(folder => PathTools.SamePath(PathTools.ExpandTilde(folder.Path), wanted)).ToList();
+        var found = config.Folders.Where(folder => PathTools.SamePath(folder.FullPath, wanted)).ToList();
         return found.Count > 0 ? found : throw new MessageException($"{filter} is not a watched folder in the rules file");
     }
 
@@ -231,15 +231,13 @@ public static class Commands
         foreach (var folder in SelectFolders(config, arguments.Folder))
         {
             output.WriteLine($"== {folder.Path}");
-            // The engine works on real paths; the rules file may say ~.
-            var resolved = folder with { Path = PathTools.ExpandTilde(folder.Path) };
             if (arguments.Command == "sim")
             {
-                PrintSimulation(organizer, resolved, output);
+                PrintSimulation(organizer, folder, output);
             }
             else
             {
-                PrintRun(organizer, resolved, arguments.IncludePreview, output);
+                PrintRun(organizer, folder, arguments.IncludePreview, output);
             }
         }
     }

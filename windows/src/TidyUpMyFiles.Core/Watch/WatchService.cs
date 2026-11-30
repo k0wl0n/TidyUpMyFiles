@@ -46,7 +46,7 @@ public sealed class WatchService(Organizer organizer, Action<ProcessResult> onCh
         }
 
         var roots = organizer.Config.Folders.Where(folder => folder.Enabled)
-            .Select(folder => new WatchRoot(folder.Path, folder.IncludeSubfolders)).ToList();
+            .Select(folder => new WatchRoot(folder.FullPath, folder.IncludeSubfolders)).ToList();
         if (roots.Count == 0)
         {
             return;

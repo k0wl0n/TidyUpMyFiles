@@ -148,6 +148,9 @@ public sealed record WatchedFolder(
         && Exclude.Equals(other.Exclude)
         && Rules.Equals(other.Rules);
 
+    /// <summary>The folder's real location: <see cref="Path"/> as stored, with <c>~</c> expanded. Use this for anything on disk.</summary>
+    public string FullPath => PathTools.ExpandTilde(Path);
+
     public override int GetHashCode() => HashCode.Combine(Path, Enabled, IncludeSubfolders, Exclude, Rules);
 
     /// <summary>Matches the file name against <see cref="Exclude"/>, ignoring case. Accepts <c>/</c> and <c>\</c> separators.</summary>

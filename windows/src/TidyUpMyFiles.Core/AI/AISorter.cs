@@ -82,7 +82,7 @@ public sealed class AISorter(IAIProvider provider, AISettings settings, SafetyGu
     private bool MayReadContents(WatchedFolder folder) => Contains(settings.ReadContentsFolders, folder);
 
     private static bool Contains(IEnumerable<string> folders, WatchedFolder folder) =>
-        folders.Any(path => PathTools.SamePath(PathTools.ExpandTilde(path), folder.Path));
+        folders.Any(path => PathTools.SamePath(PathTools.ExpandTilde(path), folder.FullPath));
 
     public IReadOnlyList<AIFileInput> Inputs(IReadOnlyList<FileFacts> facts, WatchedFolder folder)
     {
@@ -201,7 +201,7 @@ public sealed class AISorter(IAIProvider provider, AISettings settings, SafetyGu
             var destination = suggestion.Destination?.Trim(' ', '\t');
             if (!string.IsNullOrEmpty(destination))
             {
-                var resolved = PathTools.ResolveFolder(destination, folder.Path);
+                var resolved = PathTools.ResolveFolder(destination, folder.FullPath);
                 if (!guardrail.IsAllowed(resolved) || PathTools.IsInside(resolved, file.Path) || PathTools.SamePath(resolved, file.Path))
                 {
                     continue;
@@ -223,7 +223,7 @@ public sealed class AISorter(IAIProvider provider, AISettings settings, SafetyGu
 
             var rule = new Rule($"AI: {suggestion.Category}", new Condition.Name(new TextMatch { EqualsText = file.FileName }), [.. actions],
                 Mode: RuleMode.Preview);
-            result.Add(new AISuggestionItem(suggestion, file.Path, folder.Path, rule, [.. engine.Plan(rule, file)]));
+            result.Add(new AISuggestionItem(suggestion, file.Path, folder.FullPath, rule, [.. engine.Plan(rule, file)]));
         }
 
         return result;

@@ -3,6 +3,7 @@
     <OutputType>Exe</OutputType>
     <AssemblyName>tidyup</AssemblyName>
     <RootNamespace>TidyUpMyFiles.Cli</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\TidyUpMyFiles.Core\TidyUpMyFiles.Core.csproj" />

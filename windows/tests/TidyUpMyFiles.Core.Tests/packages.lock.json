@@ -133,6 +133,12 @@
           "xunit.extensibility.core": "[2.9.3]"
         }
       },
+      "tidyup": {
+        "type": "Project",
+        "dependencies": {
+          "TidyUpMyFiles.Core": "[1.0.0, )"
+        }
+      },
       "tidyupmyfiles.core": {
         "type": "Project",
         "dependencies": {

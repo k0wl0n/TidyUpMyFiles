@@ -125,7 +125,7 @@ public sealed partial class SafetyGuard
         }
 
         // %TEMP% lies inside the real AppData, so a demo home there is exempt from the real-profile AppData rule only.
-        var inDemoHome = PathTools.IsDemoHome && IsSameOrInside(canonical, PathTools.Canonical(PathTools.HomeDirectory));
+        var inDemoHome = PathTools.IsDemoHomeInsideTemp && IsSameOrInside(canonical, PathTools.Canonical(PathTools.HomeDirectory));
         var protectedAppData = inDemoHome
             ? appDataFolders.Where(folder => IsSameOrInside(folder, PathTools.Canonical(PathTools.HomeDirectory)))
             : appDataFolders;

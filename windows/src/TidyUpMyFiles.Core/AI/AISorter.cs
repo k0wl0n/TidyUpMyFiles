@@ -223,7 +223,7 @@ public sealed class AISorter(IAIProvider provider, AISettings settings, SafetyGu
 
             var rule = new Rule($"AI: {suggestion.Category}", new Condition.Name(new TextMatch { EqualsText = file.FileName }), [.. actions],
                 Mode: RuleMode.Preview);
-            result.Add(new AISuggestionItem(suggestion, file.Path, folder.FullPath, rule, [.. engine.Plan(rule, file)]));
+            result.Add(new AISuggestionItem(suggestion, file.Path, folder.Path, rule, [.. engine.Plan(rule, file)]));
         }
 
         return result;

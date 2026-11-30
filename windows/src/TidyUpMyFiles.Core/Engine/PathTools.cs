@@ -27,7 +27,28 @@ public static class PathTools
     }
 
     public static bool IsDemoHome =>
-        !string.Equals(HomeDirectory, RealUserProfile, StringComparison.OrdinalIgnoreCase);
+        !string.Equals(NormalizedFullPath(HomeDirectory), NormalizedFullPath(RealUserProfile), StringComparison.OrdinalIgnoreCase);
+
+    private static string NormalizedFullPath(string path) => Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar);
+
+    /// <summary>
+    /// True for a demo home that is fully qualified and strictly inside the temp folder (links resolved).
+    /// Only such a home may skip the real-profile AppData rule, because %TEMP% itself lies in AppData.
+    /// </summary>
+    public static bool IsDemoHomeInsideTemp
+    {
+        get
+        {
+            if (!IsDemoHome || !Path.IsPathFullyQualified(HomeDirectory))
+            {
+                return false;
+            }
+
+            var temp = RealPath(Path.GetTempPath());
+            var home = RealPath(HomeDirectory);
+            return !string.Equals(home, temp, StringComparison.OrdinalIgnoreCase) && IsInside(home, temp);
+        }
+    }
 
     public static string ExpandTilde(string path)
     {

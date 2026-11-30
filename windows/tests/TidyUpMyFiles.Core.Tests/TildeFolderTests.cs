@@ -52,6 +52,25 @@ public sealed class TildeFolderTests : SandboxTest
     }
 
     [Fact]
+    public void Run_RecordsTheFolderAsWritten_AndApproveStillWorks()
+    {
+        MakeFile("a.txt");
+        DemoHome.Run(Root, () =>
+        {
+            var organizer = MakeOrganizer("~/Inbox", RuleMode.Preview);
+            var folder = organizer.Config.Folders[0];
+
+            var result = organizer.Process(organizer.Candidates(folder), folder, "test");
+            var preview = Assert.Single(result.Previews);
+            Assert.Equal("~/Inbox", preview.FolderPath);
+
+            organizer.Approve(result.Previews);
+            Assert.True(Exists(Path.Combine(Root, "Out", "a.txt")));
+            Assert.Equal("~/Inbox", Store.Runs()[0].Folder);
+        });
+    }
+
+    [Fact]
     public void WatchService_WatchesTildeFolder()
     {
         DemoHome.Run(Root, () =>

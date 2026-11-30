@@ -214,7 +214,7 @@ public sealed class Organizer
         var needs = FactNeeds.ForRules(rules);
         var kind = trigger == "watch" ? WorkKind.CheckingNewFiles : WorkKind.Tidying;
         var progress = Reporter(reportProgress);
-        progress.Report(new WorkProgress(kind, folder.FullPath, 0, paths.Count), force: true);
+        progress.Report(new WorkProgress(kind, folder.Path, 0, paths.Count), force: true);
         try
         {
             var duplicates = DuplicateIndexFor(needs, folder);
@@ -227,7 +227,7 @@ public sealed class Organizer
                 }
 
                 var path = paths[index];
-                progress.Report(new WorkProgress(kind, folder.FullPath, index, paths.Count, Path.GetFileName(path)));
+                progress.Report(new WorkProgress(kind, folder.Path, index, paths.Count, Path.GetFileName(path)));
                 if (!(File.Exists(path) || Directory.Exists(path)) || !Guardrail.IsAllowed(path) || folder.IsExcluded(path)
                     || PartialFiles.ShouldIgnore(path) || Facts(path, needs, duplicates) is not { } facts)
                 {
@@ -244,7 +244,7 @@ public sealed class Organizer
                 var current = facts;
                 if (live.Count > 0)
                 {
-                    result.BatchId ??= BeginBatch(trigger, folder.FullPath);
+                    result.BatchId ??= BeginBatch(trigger, folder.Path);
                     var outcome = Executor(engine).Execute(live, facts, result.BatchId ?? 0);
                     result.Absorb(outcome);
                     current = outcome.HadFailure || outcome.FinalPath is not { } finalPath ? null : ReadFacts(finalPath, needs);
@@ -257,7 +257,7 @@ public sealed class Organizer
 
                 foreach (var rule in matched.Skip(live.Count))
                 {
-                    result.Previews.Add(new PreviewItem(folder.FullPath, current.Path, rule.Name, [.. engine.Plan(rule, current)],
+                    result.Previews.Add(new PreviewItem(folder.Path, current.Path, rule.Name, [.. engine.Plan(rule, current)],
                         rule.AllowOverwrite));
                 }
             }
@@ -266,7 +266,7 @@ public sealed class Organizer
         }
         finally
         {
-            progress.Report(new WorkProgress(kind, folder.FullPath, paths.Count, paths.Count, Finished: true), force: true);
+            progress.Report(new WorkProgress(kind, folder.Path, paths.Count, paths.Count, Finished: true), force: true);
         }
     }
 
@@ -281,7 +281,7 @@ public sealed class Organizer
         var needs = FactNeeds.ForRules(rules);
         var items = Candidates(folder);
         var progress = Reporter(reportProgress);
-        progress.Report(new WorkProgress(WorkKind.Simulating, folder.FullPath, 0, items.Count), force: true);
+        progress.Report(new WorkProgress(WorkKind.Simulating, folder.Path, 0, items.Count), force: true);
         try
         {
             var duplicates = DuplicateIndexFor(needs, folder);
@@ -294,7 +294,7 @@ public sealed class Organizer
                 }
 
                 var path = items[index];
-                progress.Report(new WorkProgress(WorkKind.Simulating, folder.FullPath, index, items.Count, Path.GetFileName(path)));
+                progress.Report(new WorkProgress(WorkKind.Simulating, folder.Path, index, items.Count, Path.GetFileName(path)));
                 if (Facts(path, needs, duplicates) is not { } facts)
                 {
                     continue;
@@ -302,7 +302,7 @@ public sealed class Organizer
 
                 foreach (var match in engine.Matches(rules, facts))
                 {
-                    previews.Add(new PreviewItem(folder.FullPath, path, match.Rule.Name, [.. match.Steps], match.Rule.AllowOverwrite));
+                    previews.Add(new PreviewItem(folder.Path, path, match.Rule.Name, [.. match.Steps], match.Rule.AllowOverwrite));
                 }
             }
 
@@ -310,7 +310,7 @@ public sealed class Organizer
         }
         finally
         {
-            progress.Report(new WorkProgress(WorkKind.Simulating, folder.FullPath, items.Count, items.Count, Finished: true), force: true);
+            progress.Report(new WorkProgress(WorkKind.Simulating, folder.Path, items.Count, items.Count, Finished: true), force: true);
         }
     }
 
@@ -336,14 +336,14 @@ public sealed class Organizer
                 progress.Report(new WorkProgress(WorkKind.Applying, item.FolderPath, index, items.Count, Path.GetFileName(item.File)),
                     force: index == 0);
                 // Rules are found by name, as on the Mac: the preview may be older than the rules list.
-                if (Config.Folders.FirstOrDefault(folder => folder.FullPath == item.FolderPath) is not { } folder
+                if (Config.Folders.FirstOrDefault(folder => folder.FullPath == PathTools.ExpandTilde(item.FolderPath)) is not { } folder
                     || folder.Rules.FirstOrDefault(rule => rule.Name == item.RuleName) is not { } rule
                     || ReadFacts(item.File, FactNeeds.ForRules([rule])) is not { } facts)
                 {
                     continue;
                 }
 
-                result.BatchId ??= BeginBatch("approved", folder.FullPath);
+                result.BatchId ??= BeginBatch("approved", folder.Path);
                 result.Absorb(Executor(engine).Execute([rule], facts, result.BatchId ?? 0));
             }
 

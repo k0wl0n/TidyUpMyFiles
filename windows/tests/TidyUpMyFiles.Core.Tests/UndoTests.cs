@@ -376,9 +376,134 @@ public sealed class UndoTests(ITestOutputHelper output) : SandboxTest
     [InlineData(@"C:\$Recycle.Bin\S-1-5-21-1\$IAB12CD.txt", null)]
     [InlineData(@"C:\$Recycle.Bin\S-1-5-21-1\notes.txt", null)]
     [InlineData(@"C:\$Recycle.Bin\$RAB12CD.txt", null)]
+    [InlineData(@"\\?\C:\$Recycle.Bin\S-1-5-21-1\$RAB12CD.txt", @"C:\$Recycle.Bin\S-1-5-21-1\$IAB12CD.txt")]
+    [InlineData(@"C:\$Recycle.Bin\S-1-5-21\$R/../../../Windows/win.ini", null)]
+    [InlineData(@"C:\$Recycle.Bin\S-1-5-21\$R/../../../Users/me/AppData/Local/x.txt", null)]
+    [InlineData(@"C:\$Recycle.Bin\x/../../Users/me/Documents\$Rnotes.txt", null)]
+    [InlineData(@"C:\$Recycle.Bin\S-1-5-21\$R\..\..\..\Windows\win.ini", null)]
+    [InlineData(@"C:\$Recycle.Bin\S-1-5-21\..\S-1-5-22\$Rabc.txt", null)]
+    [InlineData(@"C:/$Recycle.Bin/S-1-5-21/$Rabc.txt", null)]
+    [InlineData(@"C:\$Recycle.Bin/S-1-5-21\$Rabc.txt", null)]
+    [InlineData(@"\\?\C:\$Recycle.Bin\S-1-5-21\$R\..\..\..\Windows\win.ini", null)]
+    [InlineData(@"C:\$RECYC~1.BIN\S-1-5-21-1\$RAB12CD.txt", null)]
+    [InlineData(@"C:\$Recycle.Bin\S-1-5-21-1\$RAB12CD.txt.", null)]
+    [InlineData(@"C:\$Recycle.Bin\S-1-5-21-1\$RAB:hidden", null)]
+    [InlineData(@"C:\$Recycle.Bin\NotASid\$RAB12CD.txt", null)]
     public void RecycleBinIndexFile_OnlyForRealRecycleBinItems(string recycled, string? expected)
     {
         Assert.Equal(expected, UndoService.RecycleBinIndexFile(recycled));
+    }
+
+    /// <summary>A path that names the Recycle Bin but resolves to <paramref name="realPath"/>, written the way an attacker would.</summary>
+    private static string ThroughTheBin(string realPath, string binPart, char separator = '/')
+    {
+        var drive = Path.GetPathRoot(realPath)!;
+        var depth = binPart.Count(character => character is '\\' or '/') + 2;
+        var climb = string.Join(separator, Enumerable.Repeat("..", depth));
+        return drive + @"$Recycle.Bin\" + binPart + separator + climb + separator + realPath[drive.Length..].Replace('\\', separator);
+    }
+
+    public static TheoryData<string, char> TraversalShapes => new()
+    {
+        { @"S-1-5-21\$R", '/' },
+        { @"S-1-5-21\$R", '\\' },
+        { @"S-1-5-21\$Rx", '/' },
+    };
+
+    [Theory]
+    [MemberData(nameof(TraversalShapes))]
+    public void TraversalOutOfTheBin_IsRefused_AndNothingMoves(string binPart, char separator)
+    {
+        var victim = MakeFile("victim.txt", Path.Combine(Root, "AppData", "Local"), "precious");
+        var plain = MakeFile("plain.txt", contents: "plain");
+        var original = Path.Combine(Inbox, "restored.txt");
+
+        foreach (var target in new[] { victim, plain })
+        {
+            var crafted = ThroughTheBin(target, binPart, separator);
+            Assert.True(File.Exists(crafted), crafted); // Windows really resolves it to the sandbox file
+            var record = AddRecord(ActivityStatus.Done,
+                new UndoInfo { Kind = UndoKind.MoveBack, OriginalPath = original, CurrentPath = crafted }, action: "trash");
+
+            var error = Assert.ThrowsAny<Exception>(() => Undoer().Undo(record));
+
+            Assert.True(error is UndoException or SafetyRefusal, error.ToString());
+            Assert.True(File.Exists(target));
+            Assert.False(File.Exists(original));
+            Assert.Equal(ActivityStatus.Done, Reloaded(record).Status);
+        }
+
+        Assert.Equal("precious", Read(victim));
+        Assert.Equal("plain", Read(plain));
+    }
+
+    [Fact]
+    public void TraversalInTheDisplacedPath_IsRefused_AndNothingMoves()
+    {
+        var file = MakeFile("a.pdf", contents: "kept");
+        var victim = MakeFile("victim.txt", Path.Combine(Root, "AppData"), "precious");
+        var record = AddRecord(ActivityStatus.Failed, new UndoInfo
+        {
+            Kind = UndoKind.MoveBack, OriginalPath = file, CurrentPath = file, DisplacedTrashPath = ThroughTheBin(victim, @"S-1-5-21\$R"),
+        });
+
+        var error = Assert.ThrowsAny<Exception>(() => Undoer().Undo(record));
+
+        Assert.True(error is UndoException or SafetyRefusal, error.ToString());
+        Assert.Equal("precious", Read(victim));
+        Assert.False(File.Exists(Path.Combine(Inbox, "a 2.pdf")));
+        Assert.Equal(ActivityStatus.Failed, Reloaded(record).Status);
+    }
+
+    [Fact]
+    public void FolderTraversal_NeverDeletesAnIndexLookalike()
+    {
+        // <drive>:\$Recycle.Bin\x/../../<sandbox>/Inbox\$Rnotes.txt resolves into the inbox, beside a "$Inotes.txt" of the person's.
+        var item = MakeFile("$Rnotes.txt", contents: "notes");
+        var lookalike = MakeFile("$Inotes.txt", contents: "mine");
+        var drive = Path.GetPathRoot(Inbox)!;
+        var crafted = drive + @"$Recycle.Bin\x/../../" + Inbox[drive.Length..].Replace('\\', '/') + @"\$Rnotes.txt";
+        Assert.True(File.Exists(crafted), crafted);
+        var record = AddRecord(ActivityStatus.Done, new UndoInfo
+        {
+            Kind = UndoKind.MoveBack, OriginalPath = Path.Combine(Root, "Out", "notes.txt"), CurrentPath = crafted,
+        }, action: "trash");
+
+        var error = Assert.ThrowsAny<Exception>(() => Undoer().Undo(record));
+
+        Assert.True(error is UndoException or SafetyRefusal, error.ToString());
+        Assert.Equal("notes", Read(item));
+        Assert.Equal("mine", Read(lookalike));
+        Assert.False(Directory.Exists(Path.Combine(Root, "Out")));
+    }
+
+    [Fact]
+    public void JunctionUnderAFakeRecycleBin_IsRefused()
+    {
+        var victim = MakeFile("victim.txt", Path.Combine(Root, "AppData"), "precious");
+        var fakeBin = Path.Combine(Root, "$Recycle.Bin");
+        Directory.CreateDirectory(fakeBin);
+        var sid = Path.Combine(fakeBin, "S-1-5-21-1");
+        Links.CreateJunction(sid, Path.Combine(Root, "AppData"));
+        try
+        {
+            var crafted = Path.Combine(sid, "victim.txt");
+            Assert.True(File.Exists(crafted));
+            var record = AddRecord(ActivityStatus.Done, new UndoInfo
+            {
+                Kind = UndoKind.MoveBack, OriginalPath = Path.Combine(Inbox, "victim.txt"), CurrentPath = crafted,
+            }, action: "trash");
+
+            var error = Assert.ThrowsAny<Exception>(() => Undoer().Undo(record));
+
+            Assert.True(error is UndoException or SafetyRefusal, error.ToString());
+            Assert.Equal("precious", Read(victim));
+            Assert.False(File.Exists(Path.Combine(Inbox, "victim.txt")));
+        }
+        finally
+        {
+            Directory.Delete(sid); // removes the junction only
+        }
     }
 
     [RealRecycleBinFact]

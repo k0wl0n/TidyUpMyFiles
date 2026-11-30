@@ -204,4 +204,22 @@ public sealed class SafetyGuardTests : SandboxTest
 
         Assert.Equal(@"C:\ is a system folder", Refused(guard, @"C:\").Message);
     }
+
+    [Fact]
+    public void RecycleBinItemCheck_LetsOnlyTheBinFolderThrough()
+    {
+        var guard = SandboxGuard();
+        var binItem = @"C:\$Recycle.Bin\S-1-5-21-1\$RAB12CD.txt";
+        Assert.Throws<SafetyRefusal>(() => guard.Check(binItem));
+        guard.CheckRecycleBinItem(binItem);
+
+        void Refuses(string path, SafetyRefusalKind kind) =>
+            Assert.Equal(kind, Assert.Throws<SafetyRefusal>(() => guard.CheckRecycleBinItem(path)).Kind);
+
+        Refuses(Path.Combine(Root, "AppData", "x.txt"), SafetyRefusalKind.AppData);
+        Refuses(Path.Combine(Root, "repo", ".git", "config"), SafetyRefusalKind.GitFolder);
+        Refuses(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "win.ini"), SafetyRefusalKind.SystemFolder);
+        Refuses(@"C:\System Volume Information\x", SafetyRefusalKind.SystemFolder);
+        Refuses(@"\\?\GLOBALROOT\Device\HarddiskVolume3\Windows\x", SafetyRefusalKind.DevicePath);
+    }
 }

@@ -77,11 +77,19 @@ public sealed partial class SafetyGuard
     [GeneratedRegex(@"^\\\\[^\\]+\\([A-Za-z]|ADMIN)\$(\\|$)", RegexOptions.IgnoreCase)]
     private static partial Regex AdminShare();
 
-    public void Check(string path)
+    public void Check(string path) => Check(path, recycleBinItem: false);
+
+    /// <summary>
+    /// The same checks for an item the Recycle Bin holds (a <c>$R…</c> item the caller has already validated), so undo
+    /// can take it back out: only the <c>$Recycle.Bin</c> folder itself is let through.
+    /// </summary>
+    internal void CheckRecycleBinItem(string path) => Check(path, recycleBinItem: true);
+
+    private void Check(string path, bool recycleBinItem)
     {
         try
         {
-            CheckCore(path);
+            CheckCore(path, recycleBinItem);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
                                               or ArgumentException or NotSupportedException)
@@ -90,7 +98,7 @@ public sealed partial class SafetyGuard
         }
     }
 
-    private void CheckCore(string path)
+    private void CheckCore(string path, bool recycleBinItem)
     {
         var stripped = PathTools.StripDevicePrefix(path);
         if (PathTools.HasDevicePrefix(stripped))
@@ -110,7 +118,8 @@ public sealed partial class SafetyGuard
         }
 
         var names = ComponentsOf(Path.GetFullPath(stripped)).Concat(ComponentsOf(canonical)).ToList();
-        if (names.Any(name => OffLimitsNames.Contains(name, StringComparer.OrdinalIgnoreCase)))
+        var offLimits = recycleBinItem ? OffLimitsNames.Where(name => name != "$Recycle.Bin") : OffLimitsNames;
+        if (names.Any(name => offLimits.Contains(name, StringComparer.OrdinalIgnoreCase)))
         {
             throw new SafetyRefusal(SafetyRefusalKind.SystemFolder, $"{canonical} is a system folder");
         }
@@ -125,7 +134,11 @@ public sealed partial class SafetyGuard
             throw new SafetyRefusal(SafetyRefusalKind.GitFolder, $"{canonical} is inside a .git folder");
         }
 
-        if (IsInsideAnInstalledApp(canonical))
+        // Recycled .exe and .dll files sit side by side in the bin, so for a bin item only the item itself is looked at.
+        var isInstalledApp = recycleBinItem
+            ? Directory.Exists(canonical) && HoldsAnInstalledApp(canonical)
+            : IsInsideAnInstalledApp(canonical);
+        if (isInstalledApp)
         {
             throw new SafetyRefusal(SafetyRefusalKind.InstalledApp, $"{canonical} is an installed app or inside one");
         }

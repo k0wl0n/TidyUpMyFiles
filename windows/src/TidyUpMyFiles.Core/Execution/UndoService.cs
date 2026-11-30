@@ -37,13 +37,15 @@ public sealed partial class UndoService(ActivityStore store, ITrashProvider tras
         switch (info.Kind)
         {
             case UndoKind.MoveBack:
+                var displaced = DisplacedSource(info);
                 var restoredAs = MoveBack(record, info);
-                RestoreDisplaced(info);
+                RestoreDisplaced(displaced, info);
                 store.SetStatus(ActivityStatus.Undone, record.Id, restoredAs is null ? null : $"Restored as {Path.GetFileName(restoredAs)}");
                 break;
             case UndoKind.TrashCopy:
+                var displacedCopy = DisplacedSource(info);
                 TrashCopy(record, info);
-                RestoreDisplaced(info);
+                RestoreDisplaced(displacedCopy, info);
                 store.SetStatus(ActivityStatus.Undone, record.Id);
                 break;
             case UndoKind.RestoreTags:
@@ -91,36 +93,68 @@ public sealed partial class UndoService(ActivityStore store, ITrashProvider tras
     }
 
     /// <summary>
-    /// The <c>$I…</c> index file that Windows keeps beside a <c>$R…</c> item in <c>X:\$Recycle.Bin\&lt;SID&gt;\</c>, or null
-    /// when the path is not such an item.
+    /// The <c>$I…</c> index file that Windows keeps beside a <c>$R…</c> item directly in <c>X:\$Recycle.Bin\&lt;SID&gt;\</c>,
+    /// or null when the path is not exactly such an item (no <c>/</c>, no <c>..</c>, nothing Windows would rewrite).
     /// </summary>
-    public static string? RecycleBinIndexFile(string recycledPath)
-    {
-        var match = RecycleBinItem().Match(recycledPath);
-        return match.Success ? $"{match.Groups["folder"].Value}\\$I{match.Groups["suffix"].Value}" : null;
-    }
+    public static string? RecycleBinIndexFile(string recycledPath) =>
+        ExactRecycleBinPath(recycledPath, RecycleBinItem()) is { } item ? IndexFileOf(item) : null;
 
-    [GeneratedRegex(@"^(?<folder>[A-Za-z]:\\\$Recycle\.Bin\\[^\\]+)\\\$R(?<suffix>[^\\]+)$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^[A-Za-z]:\\\$Recycle\.Bin\\S-1-[0-9-]+\\\$R[^\\/:*?""<>|]+$", RegexOptions.IgnoreCase)]
     private static partial Regex RecycleBinItem();
 
-    /// <returns>The numbered path it was restored as, or null when it got its old name back.</returns>
-    private string? MoveBack(ActivityRecord record, UndoInfo info)
+    [GeneratedRegex(@"^[A-Za-z]:\\\$Recycle\.Bin\\S-1-[0-9-]+\\\$I[^\\/:*?""<>|]+$", RegexOptions.IgnoreCase)]
+    private static partial Regex RecycleBinIndex();
+
+    [GeneratedRegex(@"^[A-Za-z]:\\\$Recycle\.Bin\\S-1-[0-9-]+$", RegexOptions.IgnoreCase)]
+    private static partial Regex RecycleBinFolder();
+
+    /// <summary>The path (without a <c>\\?\</c> prefix) when it is already in Windows' own full form and matches; otherwise null.</summary>
+    private static string? ExactRecycleBinPath(string path, Regex pattern)
     {
-        var current = info.CurrentPath;
-        var original = info.OriginalPath;
-        guardrail.Check(original);
-        if (string.Equals(current, original, StringComparison.Ordinal))
+        if (path.Contains('/', StringComparison.Ordinal))
         {
             return null;
         }
 
-        var fromRecycleBin = record.Action == "trash" || RecycleBinIndexFile(current) is not null;
+        var stripped = PathTools.StripDevicePrefix(path);
+        if (PathTools.HasDevicePrefix(stripped) || stripped.Split('\\').Any(segment => segment is "." or ".."))
+        {
+            return null;
+        }
+
+        string full;
+        try
+        {
+            full = Path.GetFullPath(stripped);
+        }
+        catch (Exception error) when (error is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
+        }
+
+        return string.Equals(full, stripped, StringComparison.OrdinalIgnoreCase) && pattern.IsMatch(stripped) ? stripped : null;
+    }
+
+    private static string IndexFileOf(string item) =>
+        Path.Combine(Path.GetDirectoryName(item)!, "$I" + Path.GetFileName(item)[2..]);
+
+    /// <returns>The numbered path it was restored as, or null when it got its old name back.</returns>
+    private string? MoveBack(ActivityRecord record, UndoInfo info)
+    {
+        var original = info.OriginalPath;
+        guardrail.Check(original);
+        if (string.Equals(info.CurrentPath, original, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var fromRecycleBin = record.Action == "trash" || NamesTheRecycleBin(info.CurrentPath);
+        var (current, inRecycleBin) = TakenFrom(info.CurrentPath);
         if (!Exists(current))
         {
             throw fromRecycleBin ? UndoException.GoneFromRecycleBin(original) : UndoException.FileMissing(current);
         }
 
-        CheckTakenFrom(current);
         Directory.CreateDirectory(Path.GetDirectoryName(original)!);
         if (PathTools.SamePath(current, original))
         {
@@ -132,7 +166,11 @@ public sealed partial class UndoService(ActivityStore store, ITrashProvider tras
         var destination = FreeLocation(original);
         guardrail.Check(destination);
         MoveWithoutReplacing(current, destination);
-        ForgetRecycleBinEntry(current);
+        if (inRecycleBin)
+        {
+            ForgetRecycleBinEntry(current);
+        }
+
         return destination == original ? null : destination;
     }
 
@@ -152,38 +190,76 @@ public sealed partial class UndoService(ActivityStore store, ITrashProvider tras
         }
     }
 
+    /// <summary>Checked before anything moves, so a refused displaced path leaves the whole step as it is.</summary>
+    private (string Path, bool InRecycleBin)? DisplacedSource(UndoInfo info) =>
+        info.DisplacedTrashPath is { } displaced ? TakenFrom(displaced) : null;
+
     /// <summary>An item that <c>overwrite</c> or <c>rename_existing</c> moved out of the way comes back to its name.</summary>
-    private void RestoreDisplaced(UndoInfo info)
+    private void RestoreDisplaced((string Path, bool InRecycleBin)? displaced, UndoInfo info)
     {
-        if (info.DisplacedTrashPath is not { } displaced || !Exists(displaced))
+        if (displaced is not var (source, inRecycleBin) || !Exists(source))
         {
             return;
         }
 
-        CheckTakenFrom(displaced);
         var home = FreeLocation(info.CurrentPath);
         guardrail.Check(home);
-        MoveWithoutReplacing(displaced, home);
-        ForgetRecycleBinEntry(displaced);
-    }
-
-    /// <summary>
-    /// The guard refuses everything inside <c>$Recycle.Bin</c>; an item the Recycle Bin itself holds (<c>$R…</c>) may
-    /// still be taken back out, since that is how a recycled step is undone.
-    /// </summary>
-    private void CheckTakenFrom(string path)
-    {
-        if (RecycleBinIndexFile(path) is null)
+        MoveWithoutReplacing(source, home);
+        if (inRecycleBin)
         {
-            guardrail.Check(path);
+            ForgetRecycleBinEntry(source);
         }
     }
 
+    private static bool NamesTheRecycleBin(string path) =>
+        path.Split('\\', '/').Any(segment => segment.StartsWith("$RECYC", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Where an item is taken back from, after the guard. The guard refuses everything inside <c>$Recycle.Bin</c>, so a
+    /// path naming the bin must be exactly a <c>$R…</c> item directly in <c>X:\$Recycle.Bin\&lt;SID&gt;</c>, also after
+    /// links are resolved, and then passes every other check of the guard.
+    /// </summary>
+    private (string Path, bool InRecycleBin) TakenFrom(string path)
+    {
+        if (!NamesTheRecycleBin(path))
+        {
+            guardrail.Check(path);
+            return (path, false);
+        }
+
+        var refusal = new UndoException($"{path} is not an item in the Recycle Bin, so it was left where it is");
+        if (ExactRecycleBinPath(path, RecycleBinItem()) is not { } item)
+        {
+            throw refusal;
+        }
+
+        string canonicalFolder;
+        try
+        {
+            canonicalFolder = PathTools.Canonical(Path.GetDirectoryName(item)!);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            throw refusal;
+        }
+
+        var canonical = Path.Combine(canonicalFolder, Path.GetFileName(item));
+        if (!RecycleBinFolder().IsMatch(canonicalFolder) || ExactRecycleBinPath(canonical, RecycleBinItem()) is null)
+        {
+            throw refusal;
+        }
+
+        guardrail.CheckRecycleBinItem(canonical);
+        return (canonical, true);
+    }
+
+    /// <param name="restoredFrom">A <c>$R…</c> path that <see cref="TakenFrom"/> validated.</param>
     private static void ForgetRecycleBinEntry(string restoredFrom)
     {
         // The $I file is Windows' record of an item that is no longer in the bin; left behind it shows as a ghost entry.
         // It is not the person's data, so it is the one file removed here (only after the $R item was moved out).
-        if (RecycleBinIndexFile(restoredFrom) is { } index && File.Exists(index) && !Exists(restoredFrom))
+        var index = IndexFileOf(restoredFrom);
+        if (ExactRecycleBinPath(index, RecycleBinIndex()) is not null && File.Exists(index) && !Exists(restoredFrom))
         {
             File.Delete(index);
         }

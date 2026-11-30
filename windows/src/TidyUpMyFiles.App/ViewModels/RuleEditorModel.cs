@@ -149,9 +149,15 @@ public sealed class RuleEditorModel : ObservableObject, IEditorHost, IDisposable
 
     public void Changed()
     {
-        if (Condition is null || Actions is null || Condition.HasErrors || Actions.HasErrors)
+        if (Condition is null || Actions is null)
         {
-            // Still loading, or a field is waiting for a fix: the last good rule stays saved.
+            return;
+        }
+
+        // A field waiting for a fix holds the save, so the running rules keep the last good version.
+        model.EditsIncomplete = Condition.HasErrors || Actions.HasErrors;
+        if (model.EditsIncomplete)
+        {
             return;
         }
 
@@ -179,6 +185,7 @@ public sealed class RuleEditorModel : ObservableObject, IEditorHost, IDisposable
 
     public void Dispose()
     {
+        model.EditsIncomplete = false;
         matchesCancel?.Cancel();
         matchesCancel?.Dispose();
         matchesCancel = null;

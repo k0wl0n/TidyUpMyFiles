@@ -67,6 +67,11 @@
         </DockPanel>
     </DataTemplate>
 
+    <!-- A step or test with nothing to fill in, or one only rules.yaml can change. -->
+    <DataTemplate DataType="{x:Type vm:NoteFieldsModel}">
+        <TextBlock Text="{Binding Note}" Style="{StaticResource Caption}" />
+    </DataTemplate>
+
     <!-- Comma-separated lists: extensions and tags. -->
     <DataTemplate DataType="{x:Type vm:ListFieldsModel}">
         <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" MinWidth="160"

@@ -107,6 +107,7 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
     /// <summary>An unreadable rules.yaml already copied aside, so a retried save doesn't copy it again.</summary>
     private string? keptUnreadableText;
     private bool reloadingFromDisk;
+    private bool editsIncomplete;
     private bool operationCancelled;
     private Task runningOperation = Task.CompletedTask;
     private int inspectGeneration;
@@ -663,15 +664,42 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
 
     // Saving
 
+    /// <summary>
+    /// True while an editor has an input that can't be used yet: the pending save, and with it the running rules,
+    /// wait until it is fixed. Clearing it saves what is waiting.
+    /// </summary>
+    public bool EditsIncomplete
+    {
+        get => editsIncomplete;
+        set
+        {
+            if (editsIncomplete == value)
+            {
+                return;
+            }
+
+            editsIncomplete = value;
+            if (!value && savePending)
+            {
+                ScheduleSave();
+            }
+        }
+    }
+
+    /// <summary>
+    /// The watcher and the organizer get the new rules only with the debounced save, never on each keystroke,
+    /// so a half-typed rule never acts on files.
+    /// </summary>
     private void ScheduleSave()
     {
-        if (Organizer is { } organizer)
-        {
-            organizer.Config = config;
-        }
-
         if (options.ReadOnly)
         {
+            // Nothing is saved or watched here; simulations still see the rules as shown.
+            if (Organizer is { } organizer)
+            {
+                organizer.Config = config;
+            }
+
             return;
         }
 
@@ -680,7 +708,7 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
         saveTimer?.Dispose();
         saveTimer = new Timer(_ => Post(() =>
         {
-            if (generation == saveGeneration && savePending)
+            if (generation == saveGeneration && savePending && !editsIncomplete)
             {
                 SaveConfigNow();
             }

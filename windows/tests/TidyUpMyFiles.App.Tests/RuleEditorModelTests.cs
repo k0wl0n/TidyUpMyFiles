@@ -123,6 +123,85 @@ public sealed class RuleEditorModelTests
         Assert.Equal("D:/Data/Scans", FolderPaths.Stored(@"D:\Data\Scans"));
     }
 
+    public static TheoryData<Condition> DocumentedShapes()
+    {
+        TheoryData<Condition> shapes = [];
+        foreach (var make in new Func<TextMatch, Condition>[] { match => new Condition.Name(match), match => new Condition.SourceUrl(match), match => new Condition.Contents(match) })
+        {
+            shapes.Add(make(new TextMatch { Contains = "a" }));
+            shapes.Add(make(new TextMatch { StartsWith = "a" }));
+            shapes.Add(make(new TextMatch { EndsWith = "a" }));
+            shapes.Add(make(new TextMatch { EqualsText = "a" }));
+            shapes.Add(make(new TextMatch { Regex = "^a$" }));
+            shapes.Add(make(new TextMatch { Glob = "a*" }));
+            shapes.Add(make(new TextMatch { Contains = "a", CaseSensitive = true }));
+            shapes.Add(make(new TextMatch { StartsWith = "Inv", EndsWith = ".pdf" }));
+            shapes.Add(make(new TextMatch()));
+        }
+
+        foreach (var make in new Func<NumberMatch, Condition>[] { match => new Condition.Size(match), match => new Condition.AgeDays(match) })
+        {
+            shapes.Add(make(new NumberMatch { GreaterThan = 1_234_567 }));
+            shapes.Add(make(new NumberMatch { AtLeast = 5e6 }));
+            shapes.Add(make(new NumberMatch { LessThan = 3 }));
+            shapes.Add(make(new NumberMatch { AtMost = 3 }));
+            shapes.Add(make(new NumberMatch { EqualTo = 7 }));
+            shapes.Add(make(new NumberMatch { GreaterThan = 1e6, LessThan = 9e6 }));
+            shapes.Add(make(new NumberMatch()));
+        }
+
+        foreach (var make in new Func<DateMatch, Condition>[]
+        {
+            match => new Condition.Created(match), match => new Condition.Modified(match), match => new Condition.Added(match),
+            match => new Condition.LastOpened(match), match => new Condition.Taken(match),
+        })
+        {
+            shapes.Add(make(new DateMatch { Before = "2026-01-31" }));
+            shapes.Add(make(new DateMatch { After = "2026-01-31" }));
+            shapes.Add(make(new DateMatch { OlderThanDays = 7 }));
+            shapes.Add(make(new DateMatch { NewerThanDays = 0.5 }));
+            shapes.Add(make(new DateMatch { OlderThanDays = 7, NewerThanDays = 30 }));
+            shapes.Add(make(new DateMatch { Before = "not a day" }));
+        }
+
+        shapes.Add(new Condition.FileExtension(["jpg", "png"]));
+        shapes.Add(new Condition.FileExtension([" jpg", ""]));
+        shapes.Add(new Condition.Kind(FileKind.Other));
+        shapes.Add(new Condition.Tag(new TagMatch { Has = "A" }));
+        shapes.Add(new Condition.Tag(new TagMatch { Lacks = "B" }));
+        shapes.Add(new Condition.Tag(new TagMatch { Has = "A", Lacks = "B" }));
+        shapes.Add(new Condition.Color(ColorLabel.Gray));
+        shapes.Add(new Condition.IsFolder(true));
+        shapes.Add(new Condition.IsEmpty(true));
+        shapes.Add(new Condition.Duplicate(false));
+        shapes.Add(new Condition.All([]));
+        shapes.Add(new Condition.Any([new Condition.Not(new Condition.All([new Condition.Size(new NumberMatch { AtLeast = 1 })]))]));
+        return shapes;
+    }
+
+    [Theory]
+    [MemberData(nameof(DocumentedShapes))]
+    public void ConditionEditor_KeepsEveryDocumentedShapeAsItIs(Condition condition)
+    {
+        var host = new FakeHost();
+
+        var root = new ConditionRootModel(condition, host);
+
+        Assert.Equal(condition, root.Build());
+        Assert.Equal(0, host.Changes);
+    }
+
+    [Fact]
+    public void ConditionEditor_ShowsAShapeItCannotEditAsReadOnly()
+    {
+        var host = new FakeHost();
+        var root = new ConditionRootModel(new Condition.Size(new NumberMatch { GreaterThan = 1e6, LessThan = 9e6 }), host);
+
+        var fields = Assert.IsType<NoteFieldsModel>(((LeafConditionModel)root.Node).Fields);
+
+        Assert.Contains("rules.yaml", fields.Note, StringComparison.Ordinal);
+    }
+
     private sealed class FakeHost : IEditorHost
     {
         public int Changes { get; private set; }

@@ -7,7 +7,7 @@ using TidyUpMyFiles.Core.Storage;
 namespace TidyUpMyFiles.App.ViewModels;
 
 /// <summary>A watched folder's settings, a quick simulation, and the ready-made rules for it.</summary>
-public sealed class FolderDetailModel : ObservableObject
+public sealed class FolderDetailModel : ObservableObject, IDisposable
 {
     private readonly AppModel model;
     private readonly Action<WatchedFolder> commit;
@@ -57,6 +57,7 @@ public sealed class FolderDetailModel : ObservableObject
 
             PathError = !FolderPaths.IsLiteral(path) ? "Type a full folder path, like ~/Downloads or D:/Scans."
                 : model.FolderRefusal(path);
+            model.EditsIncomplete = PathError is not null;
             if (PathError is null)
             {
                 Save(folder with { Path = path });
@@ -119,6 +120,8 @@ public sealed class FolderDetailModel : ObservableObject
 
         OnChanged(string.Empty);
     }
+
+    public void Dispose() => model.EditsIncomplete = false;
 
     private void Save(WatchedFolder updated)
     {

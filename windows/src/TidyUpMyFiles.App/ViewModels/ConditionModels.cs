@@ -243,16 +243,24 @@ public sealed class LeafConditionModel : ConditionNodeModel
     private static readonly IReadOnlyList<Choice<bool>> DuplicateChoices =
         [new(true, "yes — same content as an earlier item"), new(false, "no")];
 
+    private readonly IEditorHost fieldHost;
     private LeafType type;
     private FieldsModel fields;
     private Func<Condition> build;
+
+    /// <summary>The test as loaded; it is written back unchanged until the person edits this test.</summary>
+    private Condition? untouched;
 
     public LeafConditionModel(Condition condition, IConditionParent parent, IEditorHost host)
         : base(parent, host)
     {
         ArgumentNullException.ThrowIfNull(condition);
+        fieldHost = new TouchHost(this, host);
         type = TypeOf(condition);
-        (fields, build) = Load(condition);
+        untouched = condition;
+        (fields, build) = CanEdit(condition)
+            ? Load(condition)
+            : (new NoteFieldsModel(ReadOnlyNote, host), () => condition);
         MoreMenu = new MenuSource(() =>
         [
             new MenuEntry("Wrap in AND group", () => Wrap(all: true)),
@@ -295,6 +303,7 @@ public sealed class LeafConditionModel : ConditionNodeModel
                 return;
             }
 
+            untouched = null;
             (fields, build) = Load(DefaultCondition(value));
             OnChanged(nameof(Fields));
             Host.Changed();
@@ -305,7 +314,62 @@ public sealed class LeafConditionModel : ConditionNodeModel
 
     public override bool HasErrors => fields.Error is not null;
 
-    public override Condition Build() => build();
+    public override Condition Build() => untouched ?? build();
+
+    public const string ReadOnlyNote =
+        "This test uses settings the editor can't show (such as a range or two text matches). It is kept as it is; change it in rules.yaml, or pick another type here to start again.";
+
+    /// <summary>
+    /// Whether the inputs can show this test exactly. Others (ranges, gte/lte/eq, two text matches, has and lacks,
+    /// a day that isn't a date) are shown read-only, so nothing is rewritten behind the person's back.
+    /// </summary>
+    private static bool CanEdit(Condition condition) => condition switch
+    {
+        Condition.Name { Match: var match } => OneText(match),
+        Condition.SourceUrl { Match: var match } => OneText(match),
+        Condition.Contents { Match: var match } => OneText(match),
+        Condition.Size { Match: var match } => OneBound(match),
+        Condition.AgeDays { Match: var match } => OneBound(match),
+        Condition.Created { Match: var match } => OneDate(match),
+        Condition.Modified { Match: var match } => OneDate(match),
+        Condition.Added { Match: var match } => OneDate(match),
+        Condition.Taken { Match: var match } => OneDate(match),
+        Condition.LastOpened { Match: var match } => OneDate(match),
+        Condition.Tag { Match: var match } => (match.Has is null) != (match.Lacks is null),
+        Condition.FileExtension extension => extension.Extensions.All(item =>
+            item.Length > 0 && item.Trim() == item && !item.Contains(',', StringComparison.Ordinal)),
+        _ => true,
+    };
+
+    private static bool OneText(TextMatch match) =>
+        new[] { match.Contains, match.StartsWith, match.EndsWith, match.EqualsText, match.Regex, match.Glob }.Count(text => text is not null) == 1;
+
+    private static bool OneBound(NumberMatch match) =>
+        match is { AtLeast: null, AtMost: null, EqualTo: null } && (match.GreaterThan is null) != (match.LessThan is null);
+
+    private static bool OneDate(DateMatch match)
+    {
+        var set = new object?[] { match.Before, match.After, match.OlderThanDays, match.NewerThanDays }.Count(value => value is not null);
+        var day = match.Before ?? match.After;
+        return set == 1 && (day is null || DateTime.TryParseExact(day, "yyyy-MM-dd",
+            System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _));
+    }
+
+    /// <summary>Passes edits on to the editor, and from then on this test is built from its inputs.</summary>
+    private sealed class TouchHost(LeafConditionModel leaf, IEditorHost host) : IEditorHost
+    {
+        public bool ShellAllowed => host.ShellAllowed;
+
+        public void Changed()
+        {
+            leaf.untouched = null;
+            host.Changed();
+        }
+
+        public string? PickFolder(string startingAt) => host.PickFolder(startingAt);
+
+        public string? FolderRefusal(string path) => host.FolderRefusal(path);
+    }
 
     private void Wrap(bool all)
     {
@@ -367,25 +431,25 @@ public sealed class LeafConditionModel : ConditionNodeModel
                 return Text(contents.Match, match => new Condition.Contents(match));
             case Condition.FileExtension extension:
             {
-                var model = new ListFieldsModel(extension.Extensions, "pdf, docx", "Extensions, separated by commas", Host);
+                var model = new ListFieldsModel(extension.Extensions, "pdf, docx", "Extensions, separated by commas", fieldHost);
                 return (model, () => new Condition.FileExtension(model.Items));
             }
 
             case Condition.Kind kind:
             {
-                var model = new KindFieldsModel(kind.Value, Host);
+                var model = new KindFieldsModel(kind.Value, fieldHost);
                 return (model, () => new Condition.Kind(model.Kind));
             }
 
             case Condition.Size size:
             {
-                var model = new SizeFieldsModel(size.Match, Host);
+                var model = new SizeFieldsModel(size.Match, fieldHost);
                 return (model, () => new Condition.Size(model.Match));
             }
 
             case Condition.AgeDays age:
             {
-                var model = new NumberFieldsModel(age.Match, "days", Host);
+                var model = new NumberFieldsModel(age.Match, "days", fieldHost);
                 return (model, () => new Condition.AgeDays(model.Match));
             }
 
@@ -401,31 +465,31 @@ public sealed class LeafConditionModel : ConditionNodeModel
                 return Date(lastOpened.Match, match => new Condition.LastOpened(match));
             case Condition.Tag tag:
             {
-                var model = new TagFieldsModel(tag.Match, Host);
+                var model = new TagFieldsModel(tag.Match, fieldHost);
                 return (model, () => new Condition.Tag(model.Match));
             }
 
             case Condition.Color color:
             {
-                var model = new ColorFieldsModel(color.Value, Host);
+                var model = new ColorFieldsModel(color.Value, fieldHost);
                 return (model, () => new Condition.Color(model.Label));
             }
 
             case Condition.Duplicate duplicate:
             {
-                var model = new FlagFieldsModel(duplicate.Value, DuplicateChoices, Host);
+                var model = new FlagFieldsModel(duplicate.Value, DuplicateChoices, fieldHost);
                 return (model, () => new Condition.Duplicate(model.Value));
             }
 
             case Condition.IsEmpty empty:
             {
-                var model = new FlagFieldsModel(empty.Value, FieldsModel.YesNo, Host);
+                var model = new FlagFieldsModel(empty.Value, FieldsModel.YesNo, fieldHost);
                 return (model, () => new Condition.IsEmpty(model.Value));
             }
 
             case Condition.IsFolder folder:
             {
-                var model = new FlagFieldsModel(folder.Value, FieldsModel.YesNo, Host);
+                var model = new FlagFieldsModel(folder.Value, FieldsModel.YesNo, fieldHost);
                 return (model, () => new Condition.IsFolder(model.Value));
             }
 
@@ -436,13 +500,13 @@ public sealed class LeafConditionModel : ConditionNodeModel
 
     private (FieldsModel, Func<Condition>) Text(TextMatch match, Func<TextMatch, Condition> make)
     {
-        var model = new TextFieldsModel(match, Host);
+        var model = new TextFieldsModel(match, fieldHost);
         return (model, () => make(model.Match));
     }
 
     private (FieldsModel, Func<Condition>) Date(DateMatch match, Func<DateMatch, Condition> make)
     {
-        var model = new DateFieldsModel(match, Host);
+        var model = new DateFieldsModel(match, fieldHost);
         return (model, () => make(model.Match));
     }
 }

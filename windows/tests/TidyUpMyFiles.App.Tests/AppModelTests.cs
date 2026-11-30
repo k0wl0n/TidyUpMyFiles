@@ -397,6 +397,64 @@ public sealed class AppModelTests : IDisposable
         Assert.Equal(0, OnUi(() => model.MissingRecommendedCount));
     }
 
+    [Fact]
+    public void EditRule_RenameLeavesConditionUntouchedInFile()
+    {
+        Condition unusual = new Condition.All(
+        [
+            new Condition.Size(new NumberMatch { GreaterThan = 1e6, LessThan = 9e6 }),
+            new Condition.AgeDays(new NumberMatch { AtMost = 3 }),
+            new Condition.Name(new TextMatch { StartsWith = "Inv", EndsWith = ".pdf" }),
+            new Condition.Tag(new TagMatch { Has = "A", Lacks = "B" }),
+            new Condition.Modified(new DateMatch { OlderThanDays = 7, NewerThanDays = 30 }),
+        ]);
+        var original = new RulesConfig(Folders: [new WatchedFolder(Inbox, Rules: [new Rule("Old name", unusual, [new RuleAction.Trash()])])]);
+        new RulesStore(RulesFile).Save(original);
+        var expected = File.ReadAllText(RulesFile).Replace("Old name", "New name", StringComparison.Ordinal);
+        var model = NewModel();
+        var rules = OnUi(() => new RulesListModel(model));
+        var folder = OnUi(() => model.Config.Folders[0]);
+
+        OnUi(() =>
+        {
+            rules.SelectRule(folder.Id, folder.Rules[0].Id);
+            rules.Editor!.Name = "New name";
+            rules.Editor.IsLive = true;
+            rules.Editor.IsLive = false;
+            model.SaveConfigNow();
+        });
+
+        Assert.Equal(expected, File.ReadAllText(RulesFile));
+    }
+
+    [Fact]
+    public void EditRule_HalfTypedDestinationNeverReachesTheWatcher()
+    {
+        var output = Path.Combine(Root, "Out");
+        var half = Path.Combine(Root, "Half");
+        new RulesStore(RulesFile).Save(new RulesConfig(Folders: [new WatchedFolder(Inbox, Rules: [MoveEverythingTo(output)])]));
+        new SettingsStore(SettingsFile).Save(new AppSettings { StableSeconds = 0.2 });
+        var model = NewModel();
+        var rules = OnUi(() => new RulesListModel(model));
+        OnUi(model.StartWatching);
+        Assert.True(WaitUntil(() => model.WatcherIsRunning));
+
+        OnUi(() =>
+        {
+            var folder = model.Config.Folders[0];
+            rules.SelectRule(folder.Id, folder.Rules[0].Id);
+            var move = (DestinationFieldsModel)rules.Editor!.Actions.Items[0].Fields;
+            move.Destination = half;
+            move.Destination = Path.Combine(Root, "AppData", "Roaming");
+        });
+        MakeFile("arrived.txt");
+
+        Assert.True(WaitUntil(() => File.Exists(Path.Combine(output, "arrived.txt"))), "the saved rule still applies");
+        Assert.False(Directory.Exists(half));
+        Thread.Sleep(1000);
+        Assert.Equal(output, ((RuleAction.Move)new RulesStore(RulesFile).Load().Folders[0].Rules[0].Actions[0]).Destination);
+    }
+
     public void Dispose()
     {
         models.ForEach(model => model.Dispose());

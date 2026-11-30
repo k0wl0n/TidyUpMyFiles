@@ -43,10 +43,6 @@
             </StackPanel>
         </DataTemplate>
 
-        <DataTemplate DataType="{x:Type vm:NoteFieldsModel}">
-            <TextBlock Text="{Binding Note}" Style="{StaticResource Caption}" />
-        </DataTemplate>
-
         <DataTemplate DataType="{x:Type vm:ShortcutFieldsModel}">
             <StackPanel>
                 <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" views:Hint.Text="Shortcut name, exactly as in the Shortcuts app"

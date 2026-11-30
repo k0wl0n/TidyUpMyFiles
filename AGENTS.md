@@ -1,7 +1,8 @@
 # Instructions for coding agents
 
-TidyUpMyFiles is a free, open-source (MIT) macOS menu bar app that tidies folders with rules. It is a
-The macOS app is a Swift package in `macos/` (a Windows port will live in `windows/`); read [README.md](README.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) first.
+TidyUpMyFiles is a free, open-source (MIT) macOS menu bar app that tidies folders with rules. The macOS
+app is a Swift package in `macos/` (a Windows port will live in `windows/`); read [README.md](README.md)
+and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) first.
 
 ## Layout
 

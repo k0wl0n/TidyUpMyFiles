@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace TidyUpMyFiles.Core.Engine;
 
 public enum SafetyRefusalKind
@@ -7,6 +9,8 @@ public enum SafetyRefusalKind
     GitFolder,
     InstalledApp,
     IntoItself,
+    DevicePath,
+    CouldNotCheck,
 }
 
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1710", Justification = "The interface name is SafetyRefusal, mirroring the macOS type.")]
@@ -16,22 +20,35 @@ public sealed class SafetyRefusal(SafetyRefusalKind kind, string message) : Exce
 }
 
 /// <summary>Places TidyUpMyFiles must never read from or write to, whatever a rule says.</summary>
-public sealed class SafetyGuard
+public sealed partial class SafetyGuard
 {
     private static readonly string[] OffLimitsNames = ["$Recycle.Bin", "System Volume Information"];
 
     private readonly string[] systemRoots;
     private readonly string[] appDataFolders;
+    private readonly string[] homeFolders;
 
     /// <param name="homeDirectory">The folder whose <c>AppData</c> is protected, besides the real profile's.</param>
-    /// <param name="appDataFolders">Replaces the protected AppData folders (tests use this).</param>
-    public SafetyGuard(string? homeDirectory = null, IEnumerable<string>? appDataFolders = null)
+    public SafetyGuard(string? homeDirectory = null)
+        : this(homeDirectory, appDataFolders: null)
+    {
+    }
+
+    /// <param name="homeDirectory">The folder whose <c>AppData</c> is protected, besides the real profile's.</param>
+    /// <param name="appDataFolders">Replaces the protected AppData folders. Internal so only tests can use it.</param>
+    internal SafetyGuard(string? homeDirectory, IEnumerable<string>? appDataFolders)
     {
         homeDirectory ??= PathTools.HomeDirectory;
         systemRoots = [.. WindowsPlaces().Select(PathTools.Canonical).Distinct(StringComparer.OrdinalIgnoreCase)];
         this.appDataFolders =
         [
             .. (appDataFolders ?? DefaultAppDataFolders(homeDirectory))
+                .Select(PathTools.Canonical)
+                .Distinct(StringComparer.OrdinalIgnoreCase),
+        ];
+        homeFolders =
+        [
+            .. new[] { homeDirectory, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) }
                 .Select(PathTools.Canonical)
                 .Distinct(StringComparer.OrdinalIgnoreCase),
         ];
@@ -56,15 +73,43 @@ public sealed class SafetyGuard
         yield return Path.Combine(homeDirectory, "AppData");
     }
 
+    // \\host\C$\... and \\host\ADMIN$\...: the whole machine, whatever the host name says.
+    [GeneratedRegex(@"^\\\\[^\\]+\\([A-Za-z]|ADMIN)\$(\\|$)", RegexOptions.IgnoreCase)]
+    private static partial Regex AdminShare();
+
     public void Check(string path)
     {
-        var canonical = PathTools.Canonical(path);
+        try
+        {
+            CheckCore(path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+                                              or ArgumentException or NotSupportedException)
+        {
+            throw new SafetyRefusal(SafetyRefusalKind.CouldNotCheck, $"Couldn't check {path}: {exception.Message}");
+        }
+    }
+
+    private void CheckCore(string path)
+    {
+        var stripped = PathTools.StripDevicePrefix(path);
+        if (PathTools.HasDevicePrefix(stripped))
+        {
+            throw new SafetyRefusal(SafetyRefusalKind.DevicePath, $"{path} is a device path");
+        }
+
+        if (AdminShare().IsMatch(stripped))
+        {
+            throw new SafetyRefusal(SafetyRefusalKind.SystemFolder, $"{stripped} is an administrative share");
+        }
+
+        var canonical = PathTools.Canonical(stripped);
         if (canonical == Path.GetPathRoot(canonical) || systemRoots.Any(root => IsSameOrInside(canonical, root)))
         {
             throw new SafetyRefusal(SafetyRefusalKind.SystemFolder, $"{canonical} is a system folder");
         }
 
-        var names = ComponentsOf(Path.GetFullPath(path)).Concat(ComponentsOf(canonical)).ToList();
+        var names = ComponentsOf(Path.GetFullPath(stripped)).Concat(ComponentsOf(canonical)).ToList();
         if (names.Any(name => OffLimitsNames.Contains(name, StringComparer.OrdinalIgnoreCase)))
         {
             throw new SafetyRefusal(SafetyRefusalKind.SystemFolder, $"{canonical} is a system folder");
@@ -80,9 +125,9 @@ public sealed class SafetyGuard
             throw new SafetyRefusal(SafetyRefusalKind.GitFolder, $"{canonical} is inside a .git folder");
         }
 
-        if (HoldsAnInstalledApp(canonical))
+        if (IsInsideAnInstalledApp(canonical))
         {
-            throw new SafetyRefusal(SafetyRefusalKind.InstalledApp, $"{canonical} is an installed app");
+            throw new SafetyRefusal(SafetyRefusalKind.InstalledApp, $"{canonical} is an installed app or inside one");
         }
     }
 
@@ -91,7 +136,19 @@ public sealed class SafetyGuard
     {
         Check(source);
         Check(destinationFolder);
-        if (PathTools.SamePath(source, destinationFolder) || PathTools.IsInside(destinationFolder, source))
+        bool intoItself;
+        try
+        {
+            intoItself = PathTools.SamePath(source, destinationFolder) || PathTools.IsInside(destinationFolder, source);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new SafetyRefusal(
+                SafetyRefusalKind.CouldNotCheck,
+                $"Couldn't check {source}: {exception.Message}");
+        }
+
+        if (intoItself)
         {
             throw new SafetyRefusal(
                 SafetyRefusalKind.IntoItself,
@@ -119,20 +176,46 @@ public sealed class SafetyGuard
     private static string[] ComponentsOf(string fullPath) =>
         fullPath[(Path.GetPathRoot(fullPath)?.Length ?? 0)..].Split('\\', StringSplitOptions.RemoveEmptyEntries);
 
-    private static bool HoldsAnInstalledApp(string path)
+    /// <summary>
+    /// Checks the folder itself and every folder above it, stopping before the drive root, the home
+    /// folder and the home folder's children (Downloads, Desktop, ...), which hold loose files.
+    /// </summary>
+    private bool IsInsideAnInstalledApp(string canonical)
     {
-        if (!Directory.Exists(path))
+        var folder = Directory.Exists(canonical) ? canonical : Path.GetDirectoryName(canonical);
+        while (folder is not null && !IsOpenEndedFolder(folder))
+        {
+            if (HoldsAnInstalledApp(folder))
+            {
+                return true;
+            }
+
+            folder = Path.GetDirectoryName(folder);
+        }
+
+        return false;
+    }
+
+    private bool IsOpenEndedFolder(string folder)
+    {
+        if (folder == Path.GetPathRoot(folder))
+        {
+            return true;
+        }
+
+        var parent = Path.GetDirectoryName(folder);
+        return homeFolders.Any(home =>
+            folder.Equals(home, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(parent, home, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool HoldsAnInstalledApp(string folder)
+    {
+        if (!Directory.Exists(folder))
         {
             return false;
         }
 
-        try
-        {
-            return Directory.EnumerateFiles(path, "*.exe").Any() && Directory.EnumerateFiles(path, "*.dll").Any();
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            return false;
-        }
+        return Directory.EnumerateFiles(folder, "*.exe").Any() && Directory.EnumerateFiles(folder, "*.dll").Any();
     }
 }

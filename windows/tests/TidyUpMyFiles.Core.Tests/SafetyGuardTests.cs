@@ -57,13 +57,100 @@ public sealed class SafetyGuardTests : SandboxTest
     [Fact]
     public void Guard_RefusesAFolderThatHoldsAnExeAndDlls()
     {
-        var app = Path.Combine(Root, "Tool");
-        MakeFile("app.exe", app);
+        var app = Path.Combine(Root, "Apps", "Tool");
+        MakeFile("tool.exe", app);
+        MakeFile("readme.txt", app);
         var guard = SandboxGuard();
         guard.Check(app);
 
         MakeFile("core.dll", app);
         Assert.Equal(SafetyRefusalKind.InstalledApp, Refused(guard, app).Kind);
+        Assert.Equal(SafetyRefusalKind.InstalledApp, Refused(guard, Path.Combine(app, "core.dll")).Kind);
+        Assert.Equal(SafetyRefusalKind.InstalledApp, Refused(guard, Path.Combine(app, "readme.txt")).Kind);
+        Assert.Equal(SafetyRefusalKind.InstalledApp, Refused(guard, Path.Combine(app, "data", "new.txt")).Kind);
+    }
+
+    [Fact]
+    public void Guard_DoesNotTreatLooseDownloadsAsAnApp()
+    {
+        var downloads = Path.Combine(Root, "Downloads");
+        MakeFile("setup.exe", downloads);
+        MakeFile("x.dll", downloads);
+        var guard = SandboxGuard();
+
+        guard.Check(MakeFile("photo.jpg", downloads));
+        guard.Check(downloads);
+        guard.Check(Path.Combine(downloads, "Sub", "new.txt"));
+    }
+
+    [Fact]
+    public void Guard_RefusesDevicePathsAndAdminShares()
+    {
+        var guard = SandboxGuard();
+        var windows = WindowsFolder;
+        var drive = Path.GetPathRoot(windows)!;
+        var sandboxAppData = Path.Combine(Root, "AppData", "x");
+
+        Assert.Equal(SafetyRefusalKind.SystemFolder, Refused(guard, @"\\?\" + windows + @"\x").Kind);
+        Assert.Equal(SafetyRefusalKind.SystemFolder, Refused(guard, @"\\.\" + windows + @"\x").Kind);
+        Assert.Equal(SafetyRefusalKind.SystemFolder, Refused(guard, "//?/" + windows.Replace('\\', '/') + "/x").Kind);
+        Assert.Equal(SafetyRefusalKind.AppData, Refused(guard, @"\\?\" + sandboxAppData).Kind);
+        Assert.Equal(SafetyRefusalKind.DevicePath,
+            Refused(guard, @"\\?\GLOBALROOT\Device\HarddiskVolume3\Windows\x").Kind);
+        Assert.Equal(SafetyRefusalKind.DevicePath, Refused(guard, @"\\.\PhysicalDrive0").Kind);
+        Assert.Equal(SafetyRefusalKind.SystemFolder, Refused(guard, @"\\localhost\C$\Windows\x").Kind);
+        Assert.Equal(SafetyRefusalKind.SystemFolder, Refused(guard, @"\\someserver\d$").Kind);
+        Assert.Equal(SafetyRefusalKind.SystemFolder, Refused(guard, @"\\?\UNC\localhost\C$\Windows\x").Kind);
+
+        var shortProgramFiles = Path.Combine(drive, "PROGRA~1");
+        if (Directory.Exists(shortProgramFiles))
+        {
+            Assert.Equal(SafetyRefusalKind.SystemFolder, Refused(guard, @"\\?\" + shortProgramFiles + @"\x").Kind);
+            Refused(guard, shortProgramFiles + @"\x");
+        }
+    }
+
+    [Fact]
+    public void Guard_RefusesWhenItCannotLookInsideAFolder()
+    {
+        var locked = Path.Combine(Root, "Apps", "Locked");
+        Directory.CreateDirectory(locked);
+        if (!Icacls(locked, "/deny", "*S-1-1-0:(RD)"))
+        {
+            // icacls is unavailable here, so there is nothing to check.
+            return;
+        }
+
+        try
+        {
+            var refusal = Refused(SandboxGuard(), Path.Combine(locked, "f.txt"));
+            Assert.Equal(SafetyRefusalKind.CouldNotCheck, refusal.Kind);
+            Assert.StartsWith("Couldn't check ", refusal.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Icacls(locked, "/remove:d", "*S-1-1-0");
+        }
+    }
+
+    private static bool Icacls(string folder, params string[] arguments)
+    {
+        var start = new System.Diagnostics.ProcessStartInfo("icacls.exe")
+        {
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        start.ArgumentList.Add(folder);
+        foreach (var argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        using var process = System.Diagnostics.Process.Start(start);
+        process?.StandardOutput.ReadToEnd();
+        process?.WaitForExit();
+        return process?.ExitCode == 0;
     }
 
     [Fact]

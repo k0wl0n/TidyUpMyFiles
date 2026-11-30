@@ -105,7 +105,7 @@ public static class PathTools
     /// <summary>Resolves links along the deepest existing part of the path and appends the rest unchanged.</summary>
     private static string RealPath(string path, int depth = 0)
     {
-        var full = Path.GetFullPath(path);
+        var full = Path.GetFullPath(StripDevicePrefix(path));
         var root = Path.GetPathRoot(full) ?? "";
         var current = root;
         var remaining = full[root.Length..].Split('\\', StringSplitOptions.RemoveEmptyEntries);
@@ -126,16 +126,48 @@ public static class PathTools
 
     private static string ResolveLink(FileSystemInfo link, string fallback, int depth)
     {
-        try
-        {
-            var target = link.ResolveLinkTarget(returnFinalTarget: true);
-            return target is null ? fallback : RealPath(target.FullName, depth + 1);
-        }
-        catch (IOException)
-        {
-            return fallback;
-        }
+        // Errors are not swallowed: SafetyGuard turns them into a refusal.
+        var target = link.ResolveLinkTarget(returnFinalTarget: true);
+        return target is null ? fallback : RealPath(target.FullName, depth + 1);
     }
+
+    /// <summary>
+    /// Turns <c>\\?\C:\x</c>, <c>\\.\C:\x</c> and <c>\\?\UNC\host\share</c> into the ordinary form. Other device
+    /// paths (such as <c>GLOBALROOT</c>) keep their prefix so <see cref="HasDevicePrefix"/> can refuse them.
+    /// </summary>
+    internal static string StripDevicePrefix(string path)
+    {
+        var normalized = path.Length >= 2 && IsSeparator(path[0]) && IsSeparator(path[1])
+            ? path.Replace('/', '\\')
+            : path;
+        foreach (var prefix in new[] { @"\\?\", @"\\.\" })
+        {
+            if (!normalized.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var rest = normalized[prefix.Length..];
+            if (rest.StartsWith(@"UNC\", StringComparison.OrdinalIgnoreCase))
+            {
+                return @"\\" + rest[4..];
+            }
+
+            if (rest.Length >= 2 && char.IsAsciiLetter(rest[0]) && rest[1] == ':' && (rest.Length == 2 || rest[2] == '\\'))
+            {
+                return rest;
+            }
+        }
+
+        return normalized;
+    }
+
+    internal static bool HasDevicePrefix(string strippedPath) =>
+        strippedPath.StartsWith(@"\\?\", StringComparison.Ordinal)
+        || strippedPath.StartsWith(@"\\.\", StringComparison.Ordinal)
+        || strippedPath.StartsWith(@"\??\", StringComparison.Ordinal);
+
+    private static bool IsSeparator(char character) => character is '\\' or '/';
 
     private static FileSystemInfo? ExistingInfo(string path)
     {

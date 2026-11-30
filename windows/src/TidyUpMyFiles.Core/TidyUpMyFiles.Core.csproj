@@ -3,6 +3,9 @@
     <RootNamespace>TidyUpMyFiles.Core</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="TidyUpMyFiles.Core.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="YamlDotNet" />
   </ItemGroup>
 </Project>

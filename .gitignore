@@ -12,10 +12,17 @@ docs/landing/
 docs/screenshots/
 website/
 # Local helper scripts (demo data, screenshots, guide images); only the app build script is published
-scripts/*
-!scripts/build-app.sh
+macos/scripts/*
+!macos/scripts/build-app.sh
 # Release scripts, used by .github/workflows/release.yml
-!scripts/make-dmg.sh
-!scripts/next-version.sh
-!scripts/release-notes.sh
-!scripts/render-homebrew.sh
+!macos/scripts/make-dmg.sh
+!macos/scripts/next-version.sh
+!macos/scripts/release-notes.sh
+!macos/scripts/render-homebrew.sh
+
+# Windows (.NET / Visual Studio) build output
+bin/
+obj/
+*.user
+.vs/
+windows/artifacts/

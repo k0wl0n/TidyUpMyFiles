@@ -7,7 +7,7 @@ description: Check TidyUpMyFiles is ready to publish or release — build, tests
 
 Report each item as passed or failed, in plain words.
 
-1. **Build and test**
+1. **Build and test** (run these in `macos/`)
    - `swift build` finishes with no warnings.
    - `swift test` passes.
    - `./scripts/build-app.sh` builds `build/TidyUpMyFiles.app` with `tidyup` inside it, and
@@ -19,7 +19,7 @@ Report each item as passed or failed, in plain words.
    lists the tools.
 4. **Docs:** README links and images resolve (`.github/assets/` only), `docs/` pages match the behaviour,
    and `CHANGELOG.md` has an entry under a new version heading with today's date.
-5. **Dependencies:** versions in `Package.swift` are exact, `Package.resolved` is committed, and the
+5. **Dependencies:** versions in `macos/Package.swift` are exact, `macos/Package.resolved` is committed, and the
    Dependabot cooldown is still 7 days.
 6. **Repository:** `git status` is clean, and nothing ignored by `.gitignore` is tracked
    (`git ls-files -ci --exclude-standard` prints nothing).

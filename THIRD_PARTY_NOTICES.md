@@ -1,6 +1,6 @@
 # Third-party notices
 
-## Yams 6.2.2 (dependency, pinned in `Package.resolved`)
+## Yams 6.2.2 (dependency, pinned in `macos/Package.resolved`)
 
 https://github.com/jpsim/Yams — used unmodified to read and write `rules.yaml`.
 

@@ -1,7 +1,7 @@
 name: release
 
 # Actions → release → Run workflow. "auto" picks the version from Conventional Commits since the last
-# tag (see scripts/next-version.sh) and does nothing when there's nothing to release.
+# tag (see macos/scripts/next-version.sh) and does nothing when there's nothing to release.
 on:
   workflow_dispatch:
     inputs:
@@ -21,6 +21,9 @@ concurrency:
 jobs:
   release:
     runs-on: macos-15
+    defaults:
+      run:
+        working-directory: macos
     permissions:
       contents: write
       id-token: write
@@ -67,8 +70,8 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
-            build/TidyUpMyFiles-${{ steps.version.outputs.version }}.dmg
-            build/tidyup-${{ steps.version.outputs.version }}-macos-universal.tar.gz
+            macos/build/TidyUpMyFiles-${{ steps.version.outputs.version }}.dmg
+            macos/build/tidyup-${{ steps.version.outputs.version }}-macos-universal.tar.gz
 
       - name: Tag and publish the release
         if: steps.version.outputs.tag != ''
@@ -118,9 +121,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p build
-          gh release download "v$VERSION" --pattern checksums.txt --dir build --repo "$GITHUB_REPOSITORY"
-          scripts/render-homebrew.sh "$VERSION" "$GITHUB_REPOSITORY" homebrew-tap
+          mkdir -p macos/build
+          gh release download "v$VERSION" --pattern checksums.txt --dir macos/build --repo "$GITHUB_REPOSITORY"
+          macos/scripts/render-homebrew.sh "$VERSION" "$GITHUB_REPOSITORY" "$GITHUB_WORKSPACE/homebrew-tap"
           cd homebrew-tap
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

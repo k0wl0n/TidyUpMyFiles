@@ -1,8 +1,15 @@
-name: ci
-on: [push, pull_request]
+name: ci-macos
+on:
+  push:
+    paths: [macos/**, shared/**, .github/workflows/ci-macos.yml]
+  pull_request:
+    paths: [macos/**, shared/**, .github/workflows/ci-macos.yml]
 jobs:
   test:
     runs-on: macos-15
+    defaults:
+      run:
+        working-directory: macos
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build and test with the pinned Package.resolved

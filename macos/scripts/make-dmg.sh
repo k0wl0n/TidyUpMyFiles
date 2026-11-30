@@ -31,7 +31,7 @@ if [[ -n "${NOTARY_PROFILE:-}" ]]; then
 fi
 
 mkdir "$STAGING/cli"
-cp build/tidyup LICENSE README.md "$STAGING/cli/"
+cp build/tidyup ../LICENSE ../README.md "$STAGING/cli/"
 tar -czf "$CLI_ARCHIVE" -C "$STAGING/cli" tidyup LICENSE README.md
 
 (cd build && shasum -a 256 "${DMG:t}" "${CLI_ARCHIVE:t}" > checksums.txt)

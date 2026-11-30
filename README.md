@@ -287,25 +287,26 @@ git clone https://github.com/k0wl0n/TidyUpMyFiles.git
 cd TidyUpMyFiles
 ```
 
-Build and run tests:
+The macOS app lives in `macos/`; a Windows port is planned in `windows/`. Build and run tests:
 
 ```sh
+cd macos
 swift build
 swift test
 ```
 
-Build the universal macOS application:
+Build the universal macOS application (from `macos/`):
 
 ```sh
 ./scripts/build-app.sh
 ```
 
-The application and CLI binary are available in `./build`.
+The application and CLI binary are available in `macos/build`.
 
 <details>
 <summary>Dependencies and reproducible builds</summary>
 
-Dependencies are pinned in `Package.resolved`, including Yams 6.2.2.
+Dependencies are pinned in `macos/Package.resolved`, including Yams 6.2.2.
 
 CI uses:
 
@@ -320,7 +321,7 @@ Dependabot waits seven days before proposing dependency updates.
 <details>
 <summary>Create release artifacts</summary>
 
-Build the application, DMG, command-line archive, and checksums:
+Build the application, DMG, command-line archive, and checksums (from `macos/`, into `macos/build`):
 
 ```sh
 VERSION=1.2.0 ./scripts/build-app.sh
@@ -354,7 +355,7 @@ Configure the notarization profile:
 export NOTARY_PROFILE=notary
 ```
 
-Run the release build:
+Run the release build (from `macos/`):
 
 ```sh
 VERSION=1.2.0 ./scripts/build-app.sh

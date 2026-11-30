@@ -1,24 +1,26 @@
 # Instructions for coding agents
 
 TidyUpMyFiles is a free, open-source (MIT) macOS menu bar app that tidies folders with rules. It is a
-Swift package; read [README.md](README.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) first.
+The macOS app is a Swift package in `macos/` (a Windows port will live in `windows/`); read [README.md](README.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) first.
 
 ## Layout
 
-- `Sources/TidyUpMyFilesCore/` — engine and services, no UI (rules, YAML, matching, actions, undo,
+- `macos/Sources/TidyUpMyFilesCore/` — engine and services, no UI (rules, YAML, matching, actions, undo,
   watcher, Smart Trash, AI, MCP server). Put logic here so it can be tested.
-- `Sources/TidyUpMyFilesApp/` — SwiftUI menu bar app and main window (`AppModel` holds the state).
-- `Sources/TidyUpMyFilesCLI/` — the `tidyup` command, including `tidyup mcp`.
-- `Tests/TidyUpMyFilesCoreTests/` — XCTest; `SandboxTestCase` gives a temporary folder and a fake Trash.
+- `macos/Sources/TidyUpMyFilesApp/` — SwiftUI menu bar app and main window (`AppModel` holds the state).
+- `macos/Sources/TidyUpMyFilesCLI/` — the `tidyup` command, including `tidyup mcp`.
+- `macos/Tests/TidyUpMyFilesCoreTests/` — XCTest; `SandboxTestCase` gives a temporary folder and a fake Trash.
+- `shared/fixtures/` — rule and engine test cases that the macOS and Windows apps both run.
 - `docs/` — user guide, rules, CLI, MCP and architecture references.
 - `.claude/skills/` — step-by-step skills for common jobs in this repo.
 
 ## Commands
 
 ```sh
+cd macos
 swift build                 # must finish with no warnings (strict concurrency is on)
 swift test                  # all tests must pass
-./scripts/build-app.sh      # universal TidyUpMyFiles.app (with tidyup inside) in ./build
+./scripts/build-app.sh      # universal TidyUpMyFiles.app (with tidyup inside) in macos/build
 ```
 
 Try things in demo mode only: `TIDYUP_DEMO_HOME=/tmp/some-folder` keeps `~`, the Trash, settings and
@@ -40,7 +42,7 @@ logs inside that folder. Never run `tidyup run` or the app against the real home
 ## Conventions
 
 - Clean-room project: never decompile, unpack or copy code, text, icons or assets from other apps.
-- Dependencies are pinned exactly (`Package.resolved`, Yams 6.2.2). Avoid new ones; if one is truly
+- Dependencies are pinned exactly (`macos/Package.resolved`, Yams 6.2.2). Avoid new ones; if one is truly
   needed, pin an exact version and keep the 7-day release-age rule (Dependabot cooldown).
 - Follow the existing code style; comment only what isn't obvious.
 - Conventional Commits, lowercase and imperative: `fix(preview): keep the folded state after a rescan`.

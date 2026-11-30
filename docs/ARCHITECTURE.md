@@ -1,9 +1,18 @@
 # Architecture
 
-TidyUpMyFiles is a Swift package with three products and one test target.
+TidyUpMyFiles is one repository with a macOS app, a Windows app (coming) and test cases both share.
 
 ```
-Sources/TidyUpMyFilesCore/    engine and services, no UI
+macos/        the Swift package (see below)
+windows/      the Windows app (coming)
+shared/fixtures/   rule and engine test cases both apps run so they behave the same
+docs/         user guide and references
+.github/      workflows: ci-macos.yml (macOS tests) and release.yml (manual macOS release)
+```
+
+The macOS app is a Swift package with three products and one test target.
+```
+macos/Sources/TidyUpMyFilesCore/    engine and services, no UI
   Model/       rules, conditions, file kinds, YAML coding
   Engine/      file facts, rule matching, name tokens, path safety
   Execution/   actions, activity store and log files, undo, preview checks, the organizer
@@ -12,16 +21,15 @@ Sources/TidyUpMyFilesCore/    engine and services, no UI
   Trash/       Smart Trash
   AI/          optional suggestion providers
   MCP/         Model Context Protocol server for AI agents (`tidyup mcp`)
-Sources/TidyUpMyFilesApp/     SwiftUI menu bar app and main window
-Sources/TidyUpMyFilesCLI/     the `tidyup` command
-Tests/TidyUpMyFilesCoreTests/ unit and integration tests (temporary folders and a fake Trash only)
-Resources/                    Info.plist for the app bundle
-scripts/build-app.sh          builds the universal app bundle (with tidyup inside)
-scripts/make-dmg.sh           packs the release DMG, command line archive and checksums
-scripts/next-version.sh       next version from Conventional Commits (used by the release workflow)
-scripts/release-notes.sh      release notes from Conventional Commits
-scripts/render-homebrew.sh    Homebrew formula and cask for a release
-.github/workflows/            ci.yml (tests) and release.yml (manual release)
+macos/Sources/TidyUpMyFilesApp/     SwiftUI menu bar app and main window
+macos/Sources/TidyUpMyFilesCLI/     the `tidyup` command
+macos/Tests/TidyUpMyFilesCoreTests/ unit and integration tests (temporary folders and a fake Trash only)
+macos/Resources/                    Info.plist for the app bundle
+macos/scripts/build-app.sh          builds the universal app bundle (with tidyup inside)
+macos/scripts/make-dmg.sh           packs the release DMG, command line archive and checksums
+macos/scripts/next-version.sh       next version from Conventional Commits (used by the release workflow)
+macos/scripts/release-notes.sh      release notes from Conventional Commits
+macos/scripts/render-homebrew.sh    Homebrew formula and cask for a release
 ```
 
 ## How a file is handled

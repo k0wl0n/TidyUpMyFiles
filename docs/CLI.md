@@ -1,7 +1,7 @@
 # Command line (`tidyup`)
 
 `tidyup` uses the same rules file, settings and history as the app. Build it with
-`./scripts/build-app.sh` and copy `build/tidyup` somewhere on your `PATH`.
+`macos/scripts/build-app.sh` and copy `macos/build/tidyup` somewhere on your `PATH`.
 
 ```sh
 tidyup templates                # list the ready-made rules

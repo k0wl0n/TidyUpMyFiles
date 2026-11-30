@@ -5,13 +5,13 @@ such as Claude Code, Claude Desktop, Cursor or Codex can look at your rules, sim
 — with the same rules, history and safety rules as the app. It runs on your Mac over stdio; nothing
 goes online.
 
-The server is the `tidyup mcp` command. After `./scripts/build-app.sh` it is inside the app:
+The server is the `tidyup mcp` command. After `macos/scripts/build-app.sh` it is inside the app:
 
 ```
 /Applications/TidyUpMyFiles.app/Contents/MacOS/tidyup mcp
 ```
 
-(or `build/tidyup mcp` if you didn't move the app to Applications).
+(or `macos/build/tidyup mcp` if you didn't move the app to Applications).
 
 ## Connect it
 

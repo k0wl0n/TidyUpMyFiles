@@ -1,3 +1,4 @@
+using TidyUpMyFiles.Core.Engine;
 using TidyUpMyFiles.Core.Model;
 
 namespace TidyUpMyFiles.Core.Platform;
@@ -15,7 +16,7 @@ public static class FileTags
         return keywords.Count > 0 ? keywords : AlternateStreams.ReadTags(path);
     }
 
-    /// <summary>Replaces the item's tags. Like Finder tags, this leaves the modification date as it was.</summary>
+    /// <summary>Replaces the item's tags. Like Finder tags, this leaves the modified and last-opened dates as they were.</summary>
     /// <exception cref="IOException">The tags couldn't be saved (for example on a drive that isn't NTFS).</exception>
     public static void Write(string path, IReadOnlyList<string> tags)
     {
@@ -47,7 +48,7 @@ public static class FileTags
             throw new FileNotFoundException($"\"{Path.GetFileName(path)}\" no longer exists.", path);
         }
         var modified = isFolder ? Directory.GetLastWriteTimeUtc(path) : File.GetLastWriteTimeUtc(path);
-        change(isFolder);
+        LastAccess.Preserving(path, () => change(isFolder));
         try
         {
             if (isFolder)

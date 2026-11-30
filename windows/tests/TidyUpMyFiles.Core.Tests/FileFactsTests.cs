@@ -193,4 +193,64 @@ public sealed class FileFactsTests : SandboxTest
             Assert.Null(lastOpened);
         }
     }
+
+    [Fact]
+    public void LastOpened_IsNotChangedByReadingFacts()
+    {
+        var photo = TestDocuments.WriteJpeg(Path.Combine(Inbox, "holiday.jpg"));
+        var copy = TestDocuments.WriteJpeg(Path.Combine(Inbox, "holiday copy.jpg"));
+        var letter = TestDocuments.WriteDocx(Path.Combine(Inbox, "letter.docx"), "invoice 42");
+        var old = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        File.SetCreationTimeUtc(copy, new DateTime(2025, 1, 2, 0, 0, 0, DateTimeKind.Utc));
+        File.SetCreationTimeUtc(photo, new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        foreach (var file in (string[])[photo, copy, letter])
+        {
+            File.SetLastAccessTimeUtc(file, old);
+        }
+
+        FileFactsReader.Read(photo);
+        FileFactsReader.Read(letter);
+        Assert.NotNull(ContentReader.Text(letter));
+        Assert.NotNull(new DuplicateIndex([photo, copy, letter]).OriginalFor(copy));
+
+        Assert.Equal(old, File.GetLastAccessTimeUtc(photo));
+        Assert.Equal(old, File.GetLastAccessTimeUtc(copy));
+        Assert.Equal(old, File.GetLastAccessTimeUtc(letter));
+    }
+
+    [Fact]
+    public void IsEmpty_UnreadableFolderIsNotEmpty()
+    {
+        var folder = Path.Combine(Inbox, "Locked");
+        MakeFile("inside.txt", folder);
+        var user = "*" + System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value;
+        Icacls(folder, "/deny", $"{user}:(RD)");
+        try
+        {
+            Assert.Throws<UnauthorizedAccessException>(() => Directory.GetFileSystemEntries(folder));
+            Assert.False(FileFactsReader.Read(folder, FactNeeds.None).IsEmpty);
+        }
+        finally
+        {
+            Icacls(folder, "/remove:d", user);
+        }
+    }
+
+    private static void Icacls(string path, params string[] arguments)
+    {
+        var start = new System.Diagnostics.ProcessStartInfo("icacls.exe")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        start.ArgumentList.Add(path);
+        foreach (var argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+        using var process = System.Diagnostics.Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        Assert.True(process.ExitCode == 0, $"icacls {string.Join(' ', arguments)} failed: {output}");
+    }
 }

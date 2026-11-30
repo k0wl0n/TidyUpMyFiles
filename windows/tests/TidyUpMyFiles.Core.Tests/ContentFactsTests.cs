@@ -113,4 +113,31 @@ public sealed class ContentFactsTests : SandboxTest
         Assert.Null(index.OriginalFor(a));
         Assert.Null(index.OriginalFor(b));
     }
+
+    [Fact]
+    public void Contents_HugeDocxTextIsBoundedAndNeverThrows()
+    {
+        var path = Path.Combine(Inbox, "bomb.docx");
+        using (var zip = System.IO.Compression.ZipFile.Open(path, System.IO.Compression.ZipArchiveMode.Create))
+        {
+            var entry = zip.CreateEntry("word/document.xml", System.IO.Compression.CompressionLevel.SmallestSize);
+            using var writer = new StreamWriter(entry.Open());
+            writer.Write("<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>");
+            var chunk = new string('a', 1_000_000);
+            for (var index = 0; index < 50; index++)
+            {
+                writer.Write(chunk);
+            }
+            writer.Write("</w:t></w:r></w:p></w:body></w:document>");
+        }
+        Assert.True(new FileInfo(path).Length < 1_000_000, "the test file stays small on disk");
+
+        var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+        var text = ContentReader.Text(path);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+        Assert.NotNull(text);
+        Assert.True(text.Length <= ContentReader.MaxCharacters, $"got {text.Length} characters");
+        Assert.True(allocated < 20_000_000, $"reading allocated {allocated:N0} bytes; the whole text node was loaded");
+        Assert.StartsWith("aaaa", text, StringComparison.Ordinal);
+    }
 }

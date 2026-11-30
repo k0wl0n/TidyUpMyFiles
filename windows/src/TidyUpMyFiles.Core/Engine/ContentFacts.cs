@@ -40,6 +40,9 @@ public static class ContentReader
     internal const int MaxPdfPages = 30;
     internal const int MaxPlainBytes = 1_000_000;
 
+    // A backstop for word/document.xml full of markup; text itself is read in chunks and stops at MaxCharacters.
+    private const long MaxDocxXmlCharacters = 20_000_000;
+
     private const string WordNamespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
     // What macOS treats as text, source code, JSON or XML.
@@ -52,7 +55,9 @@ public static class ContentReader
     };
 
     /// <summary>The file's text, or null when it isn't a kind with text or can't be read.</summary>
-    public static string? Text(string path)
+    public static string? Text(string path) => LastAccess.Preserving(path, () => ReadText(path));
+
+    private static string? ReadText(string path)
     {
         var extension = Path.GetExtension(path).TrimStart('.').ToLowerInvariant();
         try
@@ -129,10 +134,25 @@ public static class ContentReader
             return null;
         }
 
-        using var reader = XmlReader.Create(entry.Open(), new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit });
+        var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, MaxCharactersInDocument = MaxDocxXmlCharacters };
+        using var reader = XmlReader.Create(entry.Open(), settings);
         var text = new StringBuilder();
+        try
+        {
+            ReadWordText(reader, text);
+        }
+        catch (XmlException) when (text.Length > 0)
+        {
+            // Too big or damaged further on: keep the text found so far.
+        }
+        return Truncate(text.ToString());
+    }
+
+    private static void ReadWordText(XmlReader reader, StringBuilder text)
+    {
+        var chunk = new char[8_192];
         var inText = false;
-        while (reader.Read() && text.Length <= MaxCharacters)
+        while (text.Length <= MaxCharacters && reader.Read())
         {
             var isWord = reader.NamespaceURI == WordNamespace;
             switch (reader.NodeType)
@@ -153,11 +173,15 @@ public static class ContentReader
                     text.Append('\n');
                     break;
                 case XmlNodeType.Text or XmlNodeType.SignificantWhitespace or XmlNodeType.Whitespace when inText:
-                    text.Append(reader.Value);
+                    // In chunks: reader.Value would first build the whole (possibly huge) text node in memory.
+                    int read;
+                    while (text.Length <= MaxCharacters && (read = reader.ReadValueChunk(chunk, 0, chunk.Length)) > 0)
+                    {
+                        text.Append(chunk, 0, read);
+                    }
                     break;
             }
         }
-        return Truncate(text.ToString());
     }
 }
 
@@ -452,13 +476,8 @@ public sealed class DuplicateIndex
             }
         }
 
-        string digest;
-        try
-        {
-            using var stream = File.OpenRead(path);
-            digest = Convert.ToHexStringLower(SHA256.HashData(stream));
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        var digest = LastAccess.Preserving(path, () => FileHash(path));
+        if (digest is null)
         {
             return null;
         }
@@ -468,6 +487,19 @@ public sealed class DuplicateIndex
             hashes[key] = digest;
         }
         return digest;
+    }
+
+    private static string? FileHash(string path)
+    {
+        try
+        {
+            using var stream = File.OpenRead(path);
+            return Convert.ToHexStringLower(SHA256.HashData(stream));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     // Windows has no "date added", so arrival is the creation time; equal dates fall back to name order.

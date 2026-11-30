@@ -75,7 +75,10 @@ public static class FileFactsReader
     /// <paramref name="needs"/> asks for them; by default everything is read.
     /// </summary>
     /// <exception cref="FileNotFoundException">Nothing exists at <paramref name="path"/>.</exception>
-    public static FileFacts Read(string path, FactNeeds needs = FactNeeds.All)
+    public static FileFacts Read(string path, FactNeeds needs = FactNeeds.All) =>
+        LastAccess.Preserving(path, () => ReadFacts(path, needs));
+
+    private static FileFacts ReadFacts(string path, FactNeeds needs)
     {
         FileSystemInfo info = Directory.Exists(path) ? new DirectoryInfo(path) : new FileInfo(path);
         if (!info.Exists)
@@ -120,7 +123,8 @@ public static class FileFactsReader
     {
         try
         {
-            var visible = new EnumerationOptions { AttributesToSkip = FileAttributes.Hidden, IgnoreInaccessible = true };
+            // Not IgnoreInaccessible: that would turn "access denied" on the folder itself into an empty listing.
+            var visible = new EnumerationOptions { AttributesToSkip = FileAttributes.Hidden, IgnoreInaccessible = false };
             return !Directory.EnumerateFileSystemEntries(path, "*", visible).Any();
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -171,6 +175,72 @@ public static class FileFactsReader
         catch (Exception error) when (error is System.Security.SecurityException or UnauthorizedAccessException or IOException)
         {
             return true;
+        }
+    }
+}
+
+/// <summary>
+/// NTFS moves an item's last-access time whenever its bytes are read (property handlers, content reads, hashing),
+/// which would make every scanned file look "just opened". Reads go through here and the time is put back.
+/// </summary>
+internal static class LastAccess
+{
+    public static T Preserving<T>(string path, Func<T> read)
+    {
+        var before = Current(path);
+        try
+        {
+            return read();
+        }
+        finally
+        {
+            if (before is { } time)
+            {
+                Restore(path, time);
+            }
+        }
+    }
+
+    public static void Preserving(string path, Action change) =>
+        Preserving(path, () =>
+        {
+            change();
+            return true;
+        });
+
+    private static DateTime? Current(string path)
+    {
+        try
+        {
+            return File.Exists(path) ? File.GetLastAccessTimeUtc(path)
+                : Directory.Exists(path) ? Directory.GetLastAccessTimeUtc(path)
+                : null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    private static void Restore(string path, DateTime time)
+    {
+        try
+        {
+            if (Current(path) is { } now && now != time)
+            {
+                if (Directory.Exists(path))
+                {
+                    Directory.SetLastAccessTimeUtc(path, time);
+                }
+                else
+                {
+                    File.SetLastAccessTimeUtc(path, time);
+                }
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // Read-only or locked item: the facts are still right, only "last opened" may drift.
         }
     }
 }

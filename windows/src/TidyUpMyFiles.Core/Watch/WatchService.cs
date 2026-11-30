@@ -52,7 +52,9 @@ public sealed class WatchService(Organizer organizer, Action<ProcessResult> onCh
             return;
         }
 
-        var newWatcher = new FolderWatcher(roots, TimeSpan.FromMilliseconds(200), TimeSpan.FromSeconds(settings.StableSeconds), Process);
+        FolderWatcher? newWatcher = null;
+        newWatcher = new FolderWatcher(roots, TimeSpan.FromMilliseconds(200), TimeSpan.FromSeconds(settings.StableSeconds),
+            ready => Process(newWatcher!, ready));
         var interval = RescanIntervalOverride ?? RescanInterval(settings.RescanMinutes);
         lock (gate)
         {
@@ -79,7 +81,14 @@ public sealed class WatchService(Organizer organizer, Action<ProcessResult> onCh
         oldWatcher?.Dispose();
     }
 
-    public void Dispose() => Stop();
+    /// <summary>Stops watching, then waits for a batch already running so its undo records are written before the log closes.</summary>
+    public void Dispose()
+    {
+        Stop();
+        lock (processGate)
+        {
+        }
+    }
 
     public void Ignore(IEnumerable<string> paths)
     {
@@ -127,11 +136,32 @@ public sealed class WatchService(Organizer organizer, Action<ProcessResult> onCh
         }
     }
 
-    private void Process(IReadOnlyDictionary<string, IReadOnlyList<string>> ready)
+    internal FolderWatcher? CurrentWatcherForTests => CurrentWatcher;
+
+    private FolderWatcher? CurrentWatcher
+    {
+        get
+        {
+            lock (gate)
+            {
+                return watcher;
+            }
+        }
+    }
+
+    internal void ProcessForTests(FolderWatcher source, IReadOnlyDictionary<string, IReadOnlyList<string>> ready) => Process(source, ready);
+
+    private void Process(FolderWatcher source, IReadOnlyDictionary<string, IReadOnlyList<string>> ready)
     {
         List<ProcessResult> results = [];
         lock (processGate)
         {
+            // A batch that waited while the service stopped, restarted or paused belongs to a watcher that is gone.
+            if (!ReferenceEquals(CurrentWatcher, source) || organizer.Settings.Paused)
+            {
+                return;
+            }
+
             foreach (var (root, items) in ready)
             {
                 if (organizer.FolderForRoot(root) is not { Enabled: true } folder)

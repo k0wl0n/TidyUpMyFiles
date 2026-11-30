@@ -477,6 +477,62 @@ public sealed class WatcherTests : SandboxTest
         }
     }
 
+    [Fact]
+    public void Dispose_WaitsForTheRunningBatchToFinish()
+    {
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var (organizer, _) = MakeOrganizer(MoveEverythingTo(Path.Combine(Root, "Out")));
+        organizer.Progress += progress =>
+        {
+            if (progress.Kind == WorkKind.CheckingNewFiles && !entered.IsSet)
+            {
+                entered.Set();
+                release.Wait(TimeSpan.FromSeconds(20));
+            }
+        };
+        var service = StartService(organizer);
+        Pause(0.3);
+        MakeFile("late.txt");
+        Assert.True(entered.Wait(PollTimeout), "the batch started");
+
+        var disposer = new Thread(service.Dispose) { IsBackground = true };
+        disposer.Start();
+        var returnedEarly = disposer.Join(TimeSpan.FromMilliseconds(400));
+        release.Set();
+
+        Assert.False(returnedEarly, "Dispose must wait for the running batch");
+        Assert.True(disposer.Join(PollTimeout));
+        Assert.True(Exists(Path.Combine(Root, "Out", "late.txt")));
+        Assert.Contains(Store.Query(), record => record.Status == ActivityStatus.Done && record.SourcePath.EndsWith("late.txt", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Process_SkipsABatchFromAWatcherThatIsNoLongerCurrent()
+    {
+        var (organizer, _) = MakeOrganizer(MoveEverythingTo(Path.Combine(Root, "Out")));
+        var service = StartService(organizer);
+        var file = MakeFile("stale.txt");
+        using var stale = new FolderWatcher([new WatchRoot(Inbox, false)], TimeSpan.FromMilliseconds(50), TimeSpan.FromSeconds(0.2), _ => { });
+
+        service.ProcessForTests(stale, new Dictionary<string, IReadOnlyList<string>> { [Inbox] = [file] });
+
+        Assert.True(File.Exists(file));
+    }
+
+    [Fact]
+    public void Process_SkipsABatchWhenPaused()
+    {
+        var (organizer, _) = MakeOrganizer(MoveEverythingTo(Path.Combine(Root, "Out")));
+        var service = StartService(organizer);
+        var file = MakeFile("paused.txt");
+        organizer.Settings = organizer.Settings with { Paused = true };
+
+        service.ProcessForTests(service.CurrentWatcherForTests!, new Dictionary<string, IReadOnlyList<string>> { [Inbox] = [file] });
+
+        Assert.True(File.Exists(file));
+    }
+
     [Theory]
     [InlineData(0, 1)]
     [InlineData(-5, 1)]

@@ -119,7 +119,8 @@ public sealed class RuleEngine(DateTimeOffset now, TimeZoneInfo timeZone)
             RuleAction.Rename rename => Path.Combine(folder, PathTools.SanitizeFileName(Renderer.Render(rename.Pattern, facts, counter))),
             RuleAction.Archive archive => Path.Combine(Destination(archive.Destination), facts.FileName + ".zip"),
             RuleAction.Extract extract => Path.Combine(Destination(extract.Destination), ArchiveBaseName(facts.FileName)),
-            RuleAction.MakeAlias alias => Path.Combine(Destination(alias.Destination), facts.FileName + " alias"),
+            // Windows only treats a file as a shortcut when it ends in .lnk.
+            RuleAction.MakeAlias alias => Path.Combine(Destination(alias.Destination), facts.FileName + " alias.lnk"),
             _ => null,
         };
         return new PlannedStep(action, facts.Path, target);

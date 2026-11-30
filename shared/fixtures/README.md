@@ -24,3 +24,5 @@ Windows tests read every file here, so a change to matching or name tokens has t
 - Paths use `~` for the home folder and `/` as the separator; each test turns them into its own native paths.
 - `expected` lists the matching rules in order, each with its planned steps (`verb` is the YAML key, `target`
   is left out for steps without one). `now` and `timeZone` are fixed, and facts come from the file, never from disk.
+- `windowsTarget` replaces `target` in the Windows tests where Windows names the result differently
+  (an `alias` is a `.lnk` shortcut there).

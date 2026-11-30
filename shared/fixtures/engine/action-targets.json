@@ -36,7 +36,8 @@
         },
         {
           "verb": "alias",
-          "target": "~/Desktop/Links/backup.tar.gz alias"
+          "target": "~/Desktop/Links/backup.tar.gz alias",
+          "windowsTarget": "~/Desktop/Links/backup.tar.gz alias.lnk"
         },
         {
           "verb": "add_tags"

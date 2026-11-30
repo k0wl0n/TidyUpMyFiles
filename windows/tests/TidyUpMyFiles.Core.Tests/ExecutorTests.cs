@@ -389,17 +389,6 @@ public sealed class ExecutorTests : SandboxTest
     }
 
     [Fact]
-    public void ActionsOfLaterTasks_AreLoggedAsNotAvailableYet()
-    {
-        var file = MakeFile("a.txt");
-        var outcome = Run(Rule("Open", Everything, new RuleAction.Open()), file);
-
-        var record = Assert.Single(outcome.Records);
-        Assert.Equal(ActivityStatus.Failed, record.Status);
-        Assert.Contains("not available yet", record.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void PlainWords_ExplainsCommonErrors()
     {
         var sharing = new IOException("The process cannot access the file.", unchecked((int)0x80070020));

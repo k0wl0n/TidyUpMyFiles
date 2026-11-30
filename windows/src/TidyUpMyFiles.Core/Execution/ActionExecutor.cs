@@ -27,6 +27,11 @@ public sealed class LinkNotCopiedException(string message) : IOException(message
 public sealed class ActionExecutor
 {
     private const int MaxCounter = 10_000;
+    private const int MaxScriptMessage = 500;
+    private const string ShortcutsSkipped = "Shortcuts are a Mac feature; this step is skipped on Windows";
+
+    /// <summary>Same as the macOS app.</summary>
+    private static readonly TimeSpan ScriptTimeout = TimeSpan.FromSeconds(60);
     private const int SharingViolation = unchecked((int)0x8007_0020);
     private const int LockViolation = unchecked((int)0x8007_0021);
     private const int DiskFull = unchecked((int)0x8007_0070);
@@ -54,6 +59,9 @@ public sealed class ActionExecutor
 
     /// <summary>Recreates a link at a new path. A seam so tests can make Windows refuse.</summary>
     internal Action<FileSystemInfo, string> LinkCopier { get; init; } = Links.CopyLink;
+
+    /// <summary>How much an archive of the given size may unpack to. A seam so tests can use small limits.</summary>
+    internal Func<long, ExtractLimits> ExtractLimitsFor { get; init; } = ExtractLimits.For;
 
     private enum StepEnd
     {
@@ -132,10 +140,24 @@ public sealed class ActionExecutor
             return step.Action switch
             {
                 RuleAction.Move or RuleAction.Copy when planned is not null => MoveOrCopy(step.Action, source, planned, run),
+                RuleAction.Move or RuleAction.Copy => StepEnd.Next,
                 RuleAction.Rename rename => Rename(rename, source, planned, run),
                 RuleAction.Trash => Recycle(step.Action, source, run),
-                RuleAction.Move or RuleAction.Copy => StepEnd.Next,
-                _ => throw new ExecutionException($"{step.Action.Verb} is not available yet on Windows"),
+                RuleAction.AddTags add => ChangeTags(add, add.Tags, adding: true, source, run),
+                RuleAction.RemoveTags remove => ChangeTags(remove, remove.Tags, adding: false, source, run),
+                RuleAction.SetColor color => SetColor(color, source, run),
+                RuleAction.Open => Open(step.Action, source, run),
+                RuleAction.Archive archive => Produce(archive, source, planned, archive.OnConflict, run, "zip",
+                    target => Archiver.Zip(source, target, trash)),
+                RuleAction.Extract extract => Extract(extract, source, planned, run),
+                RuleAction.MakeAlias alias => Produce(alias, source, planned, ConflictPolicy.Rename, run, "shortcut", target =>
+                {
+                    ShellLinks.Create(target, source);
+                    return [];
+                }),
+                RuleAction.Shell shell => RunScript(shell, source, run),
+                RuleAction.RunShortcut => Skip(step.Action, source, run, ShortcutsSkipped),
+                _ => throw new InvalidOperationException($"Unknown action {step.Action.Verb}"),
             };
         }
 #pragma warning disable CA1031 // Whatever goes wrong in one step is logged; it must never escape and stop the app.
@@ -174,33 +196,45 @@ public sealed class ActionExecutor
                 Log(run, action, source, ActivityStatus.Skipped, planned, skip.Reason);
                 return StepEnd.StopRule;
             case Resolution.Use use when action is RuleAction.Move:
-                return Apply(action, source, use, run, UndoKind.MoveBack, () => MoveItem(source, use.Target));
+                return Apply(action, source, use, run, UndoKind.MoveBack, () =>
+                {
+                    MoveItem(source, use.Target);
+                    return [];
+                });
             case Resolution.Use use:
-                var skippedLinks = new List<string>();
-                return Apply(action, source, use, run, UndoKind.TrashCopy, () => CopyItem(source, use.Target, skippedLinks, isTopLevel: true),
-                    skippedLinks);
+                return Apply(action, source, use, run, UndoKind.TrashCopy, () =>
+                {
+                    var skippedLinks = new List<string>();
+                    CopyItem(source, use.Target, skippedLinks, isTopLevel: true);
+                    return skippedLinks.Count == 0
+                        ? []
+                        : [$"Links not copied (Windows didn't allow making them): {string.Join(", ", skippedLinks)}"];
+                });
             default:
                 throw new InvalidOperationException("Unknown resolution");
         }
     }
 
     /// <summary>
-    /// Runs the move, copy or rename and logs it with undo data. If it fails, an unfinished copy goes to the Recycle
-    /// Bin and an item that was moved out of the way is put back; whatever can't be put back is named in the
-    /// <c>Failed</c> record (with undo data), so nothing is left where nobody knows about it.
+    /// Runs the change and logs it with undo data. If it fails, an unfinished copy (or zip, folder, shortcut) goes to
+    /// the Recycle Bin and an item that was moved out of the way is put back; whatever can't be put back is named in
+    /// the <c>Failed</c> record (with undo data), so nothing is left where nobody knows about it.
     /// </summary>
-    private StepEnd Apply(RuleAction action, string source, Resolution.Use use, Run run, UndoKind kind, Action change,
-        IReadOnlyList<string>? skippedLinks = null)
+    /// <param name="change">Makes the change and returns notes for the log.</param>
+    /// <param name="unfinished">What an unfinished result is called in the log.</param>
+    private StepEnd Apply(RuleAction action, string source, Resolution.Use use, Run run, UndoKind kind,
+        Func<IReadOnlyList<string>> change, string unfinished = "copy")
     {
+        IReadOnlyList<string> notes;
         try
         {
-            change();
+            notes = change();
         }
 #pragma warning disable CA1031 // The failure is logged below; it must never leave a displaced item unrecorded.
         catch (Exception failure)
 #pragma warning restore CA1031
         {
-            return LogFailedChange(action, source, use, run, kind, failure);
+            return LogFailedChange(action, source, use, run, kind, failure, unfinished);
         }
 
         if (kind == UndoKind.MoveBack)
@@ -209,10 +243,7 @@ public sealed class ActionExecutor
         }
 
         run.ProducedPaths.Add(use.Target);
-        var note = skippedLinks is { Count: > 0 }
-            ? $"Links not copied (Windows didn't allow making them): {string.Join(", ", skippedLinks)}"
-            : "";
-        Log(run, action, source, ActivityStatus.Done, use.Target, note, new UndoInfo
+        Log(run, action, source, ActivityStatus.Done, use.Target, string.Join(" ", notes), new UndoInfo
         {
             Kind = kind,
             OriginalPath = source,
@@ -222,7 +253,8 @@ public sealed class ActionExecutor
         return StepEnd.Next;
     }
 
-    private StepEnd LogFailedChange(RuleAction action, string source, Resolution.Use use, Run run, UndoKind kind, Exception failure)
+    private StepEnd LogFailedChange(RuleAction action, string source, Resolution.Use use, Run run, UndoKind kind, Exception failure,
+        string unfinished)
     {
         var notes = new List<string> { PlainWords(failure) };
         string? unfinishedCopy = null;
@@ -230,14 +262,14 @@ public sealed class ActionExecutor
         {
             try
             {
-                notes.Add($"The unfinished copy went to the Recycle Bin ({trash.Trash(use.Target)}).");
+                notes.Add($"The unfinished {unfinished} went to the Recycle Bin ({trash.Trash(use.Target)}).");
             }
 #pragma warning disable CA1031 // Reported in the record instead.
             catch (Exception exception)
 #pragma warning restore CA1031
             {
                 unfinishedCopy = use.Target;
-                notes.Add($"The unfinished copy is still at {use.Target} ({PlainWords(exception)}).");
+                notes.Add($"The unfinished {unfinished} is still at {use.Target} ({PlainWords(exception)}).");
             }
         }
 
@@ -343,6 +375,8 @@ public sealed class ActionExecutor
                     {
                         MoveItem(source, use.Target);
                     }
+
+                    return [];
                 });
             default:
                 throw new InvalidOperationException("Unknown resolution");
@@ -360,6 +394,151 @@ public sealed class ActionExecutor
             CurrentPath = recycled,
         });
         return StepEnd.StopAll;
+    }
+
+    private StepEnd ChangeTags(RuleAction action, IReadOnlyList<string> tags, bool adding, string source, Run run)
+    {
+        var previous = FileTags.Read(source);
+        var updated = previous.ToList();
+        if (adding)
+        {
+            foreach (var tag in tags.Where(tag => !updated.Contains(tag, StringComparer.OrdinalIgnoreCase)))
+            {
+                updated.Add(tag);
+            }
+        }
+        else
+        {
+            updated.RemoveAll(tag => tags.Contains(tag, StringComparer.OrdinalIgnoreCase));
+        }
+
+        if (updated.SequenceEqual(previous, StringComparer.Ordinal))
+        {
+            Log(run, action, source, ActivityStatus.Skipped, message: "Tags already as wanted");
+            return StepEnd.Next;
+        }
+
+        Saving("tags", source, () => FileTags.Write(source, updated));
+        run.Current = run.Current with { Tags = new(updated) };
+        Log(run, action, source, ActivityStatus.Done, message: string.Join(", ", tags), undo: new UndoInfo
+        {
+            Kind = UndoKind.RestoreTags,
+            OriginalPath = source,
+            CurrentPath = source,
+            PreviousTags = new(previous),
+        });
+        return StepEnd.Next;
+    }
+
+    private StepEnd SetColor(RuleAction.SetColor action, string source, Run run)
+    {
+        var previous = FileTags.ReadColor(source);
+        var name = YamlNames.ToYaml(action.Color);
+        if (previous == action.Color)
+        {
+            Log(run, action, source, ActivityStatus.Skipped, message: $"Color already {name}");
+            return StepEnd.Next;
+        }
+
+        Saving("color", source, () => FileTags.WriteColor(source, action.Color));
+        run.Current = run.Current with { ColorLabel = action.Color };
+        Log(run, action, source, ActivityStatus.Done, message: name, undo: new UndoInfo
+        {
+            Kind = UndoKind.RestoreColor,
+            OriginalPath = source,
+            CurrentPath = source,
+            PreviousColor = (int)previous,
+        });
+        return StepEnd.Next;
+    }
+
+    /// <summary>Tags and colours need NTFS and a writable item; a refusal is put in plain words.</summary>
+    private static void Saving(string what, string source, Action save)
+    {
+        try
+        {
+            save();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new ExecutionException(
+                $"Couldn't save the {what} on {Path.GetFileName(source)}: {PlainWords(exception)} (the drive must be NTFS and the item not read-only)");
+        }
+    }
+
+    private StepEnd Open(RuleAction action, string source, Run run)
+    {
+        opener.Open(source);
+        Log(run, action, source, ActivityStatus.Done);
+        return StepEnd.Next;
+    }
+
+    private StepEnd Skip(RuleAction action, string source, Run run, string reason)
+    {
+        Log(run, action, source, ActivityStatus.Skipped, message: reason);
+        return StepEnd.Next;
+    }
+
+    private StepEnd RunScript(RuleAction.Shell shell, string source, Run run)
+    {
+        if (!AllowShellScripts)
+        {
+            return Skip(shell, source, run, "Shell scripts are turned off in General settings");
+        }
+
+        var (exitCode, output) = PowerShellRunner.Run(shell.Script, source, ScriptTimeout);
+        if (exitCode != 0)
+        {
+            var tail = output.Length > MaxScriptMessage ? output[^MaxScriptMessage..] : output;
+            throw new ExecutionException($"Script exited with {exitCode}: {tail}");
+        }
+
+        Log(run, shell, source, ActivityStatus.Done, message: output.Length > MaxScriptMessage ? output[..MaxScriptMessage] : output);
+        return StepEnd.Next;
+    }
+
+    private StepEnd Extract(RuleAction.Extract extract, string source, string? planned, Run run)
+    {
+        if (planned is null)
+        {
+            return StepEnd.Next;
+        }
+
+        if (!Archiver.CanExtract(source))
+        {
+            return Skip(extract, source, run, "Only .zip, .tar, .tar.gz and .tgz archives can be extracted with what Windows has built in");
+        }
+
+        var limits = ExtractLimitsFor(new FileInfo(source).Length);
+        return Produce(extract, source, planned, extract.OnConflict, run, "folder",
+            target => Archiver.Extract(source, target, limits));
+    }
+
+    /// <summary>
+    /// Makes something new from the item (a zip, an unpacked folder, a shortcut) at the planned path or the name the
+    /// conflict policy picks. Undo sends it to the Recycle Bin, like a copy.
+    /// </summary>
+    private StepEnd Produce(RuleAction action, string source, string? planned, ConflictPolicy policy, Run run, string unfinished,
+        Func<string, IReadOnlyList<string>> make)
+    {
+        if (planned is null)
+        {
+            return StepEnd.Next;
+        }
+
+        guardrail.Check(planned);
+        Directory.CreateDirectory(Path.GetDirectoryName(planned)!);
+        switch (Resolve(planned, policy, run.Rule, source))
+        {
+            case Resolution.Skip skip:
+                Log(run, action, source, ActivityStatus.Skipped, planned, skip.Reason);
+                return StepEnd.StopRule;
+            case Resolution.Use use:
+                guardrail.Check(use.Target);
+                return Apply(action, source, use, run, UndoKind.TrashCopy, () => make(use.Target), unfinished);
+            default:
+                throw new InvalidOperationException("Unknown resolution");
+        }
     }
 
     private Resolution Resolve(string target, ConflictPolicy policy, Rule rule, string source)

@@ -51,7 +51,9 @@ public class GoldenFixtureTests
                 actualSteps.Select(step => step.Action.Verb));
             for (var stepIndex = 0; stepIndex < expectedSteps.Count; stepIndex++)
             {
-                var target = expectedSteps[stepIndex].TryGetProperty("target", out var value) ? value.GetString() : null;
+                var step = expectedSteps[stepIndex];
+                var target = step.TryGetProperty("windowsTarget", out var windows) ? windows.GetString()
+                    : step.TryGetProperty("target", out var value) ? value.GetString() : null;
                 Assert.Equal(target is null ? null : Native(target), actualSteps[stepIndex].Target);
             }
         }

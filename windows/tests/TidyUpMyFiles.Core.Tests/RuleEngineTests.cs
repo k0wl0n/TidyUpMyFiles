@@ -184,7 +184,7 @@ public class RuleEngineTests
         var file = Facts("Backup.tar.gz");
         Assert.Equal(@"C:\tmp\inbox\Backup.tar.gz.zip", Engine.Step(new RuleAction.Archive("", ConflictPolicy.Rename), file).Target);
         Assert.Equal(@"C:\tmp\inbox\Backup", Engine.Step(new RuleAction.Extract("", ConflictPolicy.Rename), file).Target);
-        Assert.Equal(@"C:\Links\Backup.tar.gz alias", Engine.Step(new RuleAction.MakeAlias(@"C:\Links"), file).Target);
+        Assert.Equal(@"C:\Links\Backup.tar.gz alias.lnk", Engine.Step(new RuleAction.MakeAlias(@"C:\Links"), file).Target);
         Assert.Null(Engine.Step(new RuleAction.Trash(), file).Target);
     }
 

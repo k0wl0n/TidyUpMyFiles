@@ -1,4 +1,3 @@
-using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using TidyUpMyFiles.Core.Engine;
 
@@ -75,32 +74,7 @@ internal static class RecycleBin
             throw new NoRecycleBinException(fullPath);
         }
 
-        // The shell's file operations are apartment-threaded COM objects; a thread of our own keeps
-        // callers on thread-pool threads working.
-        string? recycled = null;
-        ExceptionDispatchInfo? failure = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                recycled = RecycleOnThisThread(fullPath);
-            }
-#pragma warning disable CA1031 // Anything left unhandled on this thread would end the app; it goes back to the caller.
-            catch (Exception exception)
-#pragma warning restore CA1031
-            {
-                failure = ExceptionDispatchInfo.Capture(exception);
-            }
-        })
-        {
-            IsBackground = true,
-            Name = "TidyUpMyFiles Recycle Bin",
-        };
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-        failure?.Throw();
-        return recycled!;
+        return StaThread.Run("TidyUpMyFiles Recycle Bin", () => RecycleOnThisThread(fullPath));
     }
 
     /// <summary>UNC paths, network drives and removable drives (USB sticks) delete for good on Windows, so they don't count.</summary>

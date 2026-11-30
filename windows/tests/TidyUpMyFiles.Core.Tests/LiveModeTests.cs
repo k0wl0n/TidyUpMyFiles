@@ -38,4 +38,17 @@ public sealed class LiveModeTests : SandboxTest
         Assert.True(File.Exists(file), "Undo puts it back");
         Assert.False(File.Exists(moved));
     }
+
+    [Fact]
+    public void TurnThemOnMakesReadyMadeRulesLive()
+    {
+        var pdf = Templates.All.First(template => template.Id == "pdf");
+        var config = Templates.Install(pdf, new RulesConfig(), Inbox).Config;
+        Assert.Equal(RuleMode.Preview, config.Folders[0].Rules[0].Mode);
+
+        var live = Templates.MakeRecommendedLive(config);
+
+        Assert.Equal(1, live.Changed);
+        Assert.Equal(RuleMode.Live, live.Config.Folders[0].Rules[0].Mode);
+    }
 }

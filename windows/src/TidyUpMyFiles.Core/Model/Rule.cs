@@ -1,3 +1,5 @@
+using TidyUpMyFiles.Core.Engine;
+
 namespace TidyUpMyFiles.Core.Model;
 
 public enum RuleMode
@@ -159,4 +161,50 @@ public sealed record WatchedFolder(
 public sealed record RulesConfig(int Version = 1, EquatableList<WatchedFolder>? Folders = null)
 {
     public EquatableList<WatchedFolder> Folders { get; init; } = Folders ?? EquatableList.Empty<WatchedFolder>();
+
+    /// <summary>
+    /// Merges folders listed twice and drops rules that repeat an earlier one exactly (or share its template).
+    /// Also returns how many rules and folders were removed.
+    /// </summary>
+    public (RulesConfig Config, int Rules, int Folders) RemoveDuplicates()
+    {
+        List<WatchedFolder> merged = [];
+        var removedFolders = 0;
+        foreach (var folder in Folders)
+        {
+            var path = PathTools.ExpandTilde(folder.Path);
+            var index = merged.FindIndex(existing => PathTools.SamePath(PathTools.ExpandTilde(existing.Path), path));
+            if (index < 0)
+            {
+                merged.Add(folder);
+                continue;
+            }
+
+            merged[index] = merged[index] with { Rules = [.. merged[index].Rules, .. folder.Rules] };
+            removedFolders++;
+        }
+
+        var removedRules = 0;
+        for (var index = 0; index < merged.Count; index++)
+        {
+            List<Rule> kept = [];
+            foreach (var rule in merged[index].Rules)
+            {
+                var duplicate = kept.Any(existing =>
+                    existing.IsSameRule(rule) || (rule.TemplateId is not null && existing.TemplateId == rule.TemplateId));
+                if (duplicate)
+                {
+                    removedRules++;
+                }
+                else
+                {
+                    kept.Add(rule);
+                }
+            }
+
+            merged[index] = merged[index] with { Rules = kept.ToArray() };
+        }
+
+        return (this with { Folders = merged.ToArray() }, removedRules, removedFolders);
+    }
 }

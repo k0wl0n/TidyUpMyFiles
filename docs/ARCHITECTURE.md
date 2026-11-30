@@ -58,7 +58,7 @@ files, and CI restores with `--locked-mode`.
 4. **Preview or act.** Preview rules queue the plan for approval, with predicted name clashes and new
    folders. Live rules run it through the action executor.
 5. **Record.** Every step is written to an SQLite activity store with what's needed to undo it, and to a
-   monthly text log (`~/Library/Logs/TidyUpMyFiles/` on macOS, `%LOCALAPPDATA%TidyUpMyFilesogs` on windows).
+   monthly text log (`~/Library/Logs/TidyUpMyFiles/` on macOS, `%LOCALAPPDATA%\TidyUpMyFiles\Logs\` on Windows).
 
 ## Safety model
 

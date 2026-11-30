@@ -90,6 +90,20 @@ public sealed class SmartTrashTests(ITestOutputHelper output) : SandboxTest
     }
 
     [Fact]
+    public void Scan_SkipsHiddenAndSystemEntries()
+    {
+        MakeFile("shown.txt", TrashFolder);
+        var hidden = MakeFile("hidden.txt", TrashFolder);
+        var system = MakeFile("system.txt", TrashFolder);
+        File.SetAttributes(hidden, FileAttributes.Hidden);
+        File.SetAttributes(system, FileAttributes.System);
+
+        var names = new FolderTrashListing(TrashFolder).Scan().Select(item => Path.GetFileName(item.Path));
+
+        Assert.Equal(["shown.txt"], names);
+    }
+
+    [Fact]
     public void Scan_OfAMissingTrashFolder_IsEmpty()
     {
         Assert.Empty(new FolderTrashListing(TrashFolder).Scan());

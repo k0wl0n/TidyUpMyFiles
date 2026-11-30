@@ -108,7 +108,7 @@ You can also [build the application from source](#build-from-source).
 2. Unzip it anywhere you like, for example `C:\Users\you\Apps\TidyUpMyFiles`.
 3. Double-click `TidyUpMyFiles.exe`. The app lives in the notification area (tray); click its icon to open it.
 
-The zip also holds `tidyup.exe`, the command-line tool. Nothing needs installing, and .NET is included.
+The zip also holds `tidyup.exe`, the command-line tool, and a few support files (native DLLs) next to the two programs. Nothing needs installing, and .NET is included.
 TidyUpMyFiles needs Windows 10 (version 2004) or Windows 11.
 
 > [!NOTE]
@@ -129,7 +129,7 @@ Credential Manager. Removed files go to the Recycle Bin.
 - Shortcuts steps are skipped. Shell steps use PowerShell (`$env:TIDYUP_FILE`) and stay off until you
   allow scripts.
 - Moving a folder to another drive is not supported yet; copy it instead.
-- A file that another program has open is retried once it is free.
+- A file that another program has open is tried again after its next change, or at the next scheduled check.
 
 <details>
 <summary>Verify your Windows download</summary>

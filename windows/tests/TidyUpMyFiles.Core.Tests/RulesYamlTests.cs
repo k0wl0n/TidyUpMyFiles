@@ -212,6 +212,29 @@ public class RulesYamlTests
     }
 
     [Fact]
+    public void QuotedBooleanWords_AreFolderNames()
+    {
+        var rule = RulesYaml.Decode(ReadFixture("action-archive-extract-quoted.yaml")).Folders[0].Rules[0];
+
+        Assert.Equal("true", Assert.IsType<RuleAction.Archive>(rule.Actions[0]).Destination);
+        Assert.Equal("yes", Assert.IsType<RuleAction.Extract>(rule.Actions[1]).Destination);
+    }
+
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("Yes", true)]
+    [InlineData("OFF", false)]
+    [InlineData("y", null)]
+    [InlineData("n", null)]
+    [InlineData("tRuE", null)]
+    public void PlainBooleanWords_MatchYams(string word, bool? expected)
+    {
+        var node = new YamlDotNet.RepresentationModel.YamlScalarNode(word) { Style = YamlDotNet.Core.ScalarStyle.Plain };
+
+        Assert.Equal(expected, YamlValues.TryAsBool(node));
+    }
+
+    [Fact]
     public void Fixtures_AreFound()
     {
         Assert.True(ValidFixtures().Count > 15);

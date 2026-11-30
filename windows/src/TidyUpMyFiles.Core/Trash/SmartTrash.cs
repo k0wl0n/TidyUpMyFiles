@@ -114,7 +114,7 @@ public sealed class FolderTrashListing(string folder) : ITrashListing
             return [];
         }
 
-        return [.. new DirectoryInfo(Folder).EnumerateFileSystemInfos().Select(entry =>
+        return [.. new DirectoryInfo(Folder).EnumerateFileSystemInfos("*", new EnumerationOptions()).Select(entry =>
             new TrashItem(entry.FullName, null, new DateTimeOffset(entry.LastWriteTimeUtc), TrashFiles.SizeOf(entry.FullName)))];
     }
 

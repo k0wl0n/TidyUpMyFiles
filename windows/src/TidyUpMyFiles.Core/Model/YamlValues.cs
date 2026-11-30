@@ -36,8 +36,9 @@ internal sealed class YamlMap
 
 internal static class YamlValues
 {
-    private static readonly string[] TrueWords = ["true", "yes", "on", "y"];
-    private static readonly string[] FalseWords = ["false", "no", "off", "n"];
+    // The spellings Yams reads as booleans: lowercase, capitalized or all caps.
+    private static readonly string[] TrueWords = ["true", "True", "TRUE", "yes", "Yes", "YES", "on", "On", "ON"];
+    private static readonly string[] FalseWords = ["false", "False", "FALSE", "no", "No", "NO", "off", "Off", "OFF"];
     private static readonly string[] NullWords = ["", "~", "null"];
 
     public static bool IsNull(YamlNode node) =>
@@ -54,15 +55,16 @@ internal static class YamlValues
 
     public static bool? TryAsBool(YamlNode node)
     {
-        if (node is not YamlScalarNode { Value: { } value })
+        // A quoted "yes" is text, not a boolean.
+        if (node is not YamlScalarNode { Value: { } value, Style: ScalarStyle.Plain })
         {
             return null;
         }
-        if (TrueWords.Contains(value, StringComparer.OrdinalIgnoreCase))
+        if (TrueWords.Contains(value, StringComparer.Ordinal))
         {
             return true;
         }
-        return FalseWords.Contains(value, StringComparer.OrdinalIgnoreCase) ? false : null;
+        return FalseWords.Contains(value, StringComparer.Ordinal) ? false : null;
     }
 
     public static double AsDouble(YamlNode node) =>

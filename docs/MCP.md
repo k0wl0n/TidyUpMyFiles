@@ -64,12 +64,14 @@ claude mcp add tidyup -- C:\Users\you\Apps\TidyUpMyFiles\tidyup.exe mcp
 {
   "mcpServers": {
     "tidyup": {
-      "command": "C:\Users\you\Apps\TidyUpMyFiles\tidyup.exe",
+      "command": "C:\\Users\\you\\Apps\\TidyUpMyFiles\\tidyup.exe",
       "args": ["mcp"]
     }
   }
 }
 ```
+
+In JSON, every backslash in a path must be doubled, as above.
 
 **Cursor** — the same `mcpServers` block in `%USERPROFILE%\.cursor\mcp.json`.
 

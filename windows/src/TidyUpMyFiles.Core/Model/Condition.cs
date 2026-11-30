@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace TidyUpMyFiles.Core.Model;
@@ -23,6 +24,8 @@ public sealed record TextMatch
 
     public bool Matches(string text)
     {
+        // Mac file names are often decomposed (e + accent); compare composed text like Swift does.
+        text = text.Normalize(NormalizationForm.FormC);
         var subject = Normalized(text);
         if (Contains is not null && !subject.Contains(Normalized(Contains), StringComparison.Ordinal))
         {
@@ -44,10 +47,14 @@ public sealed record TextMatch
         {
             return false;
         }
-        return Glob is null || Model.Glob.IsMatch(Glob, text, ignoreCase: !CaseSensitive);
+        return Glob is null || Model.Glob.IsMatch(Glob.Normalize(NormalizationForm.FormC), text, ignoreCase: !CaseSensitive);
     }
 
-    private string Normalized(string value) => CaseSensitive ? value : value.ToLowerInvariant();
+    private string Normalized(string value)
+    {
+        var composed = value.Normalize(NormalizationForm.FormC);
+        return CaseSensitive ? composed : composed.ToLowerInvariant();
+    }
 
     // An invalid pattern, or one that takes more than a second, never matches.
     private bool RegexMatches(string text)

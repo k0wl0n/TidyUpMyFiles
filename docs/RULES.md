@@ -87,7 +87,7 @@ Group conditions with `all` (AND), `any` (OR) and `not`, nested as deep as you l
 | `shortcut` | run a Shortcut with the file (turn on **Allow Shortcuts** in Settings) |
 | `trash` | move to the Trash (never deleted for good) |
 | `open` | open with the default app |
-| `shell` | run a script (turn on **Allow shell scripts** in Settings); the item's path is in `$TIDYUP_FILE` |
+| `shell` | run a script (turn on **Allow scripts** in Settings on Windows, **Allow shell scripts** on the Mac); the item's path is in `$TIDYUP_FILE` |
 
 `on_conflict`: `rename` (add a number to the new file), `rename_existing` (move the old file aside),
 `skip`, or `overwrite` (only with `allow_overwrite: true` on the rule; the replaced file goes to the Trash).
@@ -117,7 +117,7 @@ paths. Where Windows differs:
 - `alias` makes a `.lnk` shortcut.
 - `shortcut` steps are skipped on Windows (logged as `skipped`); the rule still loads.
 - `shell` runs PowerShell (`pwsh` if installed, otherwise Windows PowerShell). The file's path is in
-  `$env:TIDYUP_FILE`. Scripts written for zsh won't run unchanged, and they stay off until **Allow shell
+  `$env:TIDYUP_FILE`. Scripts written for zsh won't run unchanged, and they stay off until **Allow
   scripts** is on.
 - `trash` goes to the Recycle Bin. On a drive without one (some network shares and USB sticks) the step
   fails and the file is left where it is.

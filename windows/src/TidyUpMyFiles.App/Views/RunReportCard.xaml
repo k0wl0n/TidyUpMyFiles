@@ -1,13 +1,11 @@
 <UserControl x:Class="TidyUpMyFiles.App.Views.RunReportCard"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="clr-namespace:TidyUpMyFiles.App.Views">
     <!-- The run report (DataContext: RunReportModel): shown after a run that changed something, on every screen but the Overview. -->
     <Border Style="{StaticResource Card}" Margin="0,0,0,18" Visibility="{Binding IsVisible, Converter={StaticResource VisibleWhenTrue}}">
         <DockPanel>
-            <Border DockPanel.Dock="Left" Width="36" Height="36" CornerRadius="10" Margin="0,0,14,0" VerticalAlignment="Center"
-                    Background="{Binding BrushKey, Converter={StaticResource BrushFromKey}}">
-                <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="16" Foreground="White" HorizontalAlignment="Center" />
-            </Border>
+            <views:IconTile DockPanel.Dock="Left" Margin="0,0,14,0" VerticalAlignment="Center" Background="{Binding BrushKey, Converter={StaticResource BrushFromKey}}" Size="38" Glyph="{Binding Glyph}" />
             <Button DockPanel.Dock="Right" Content="&#xE711;" Style="{StaticResource IconButton}" Command="{Binding DismissCommand}"
                     AutomationProperties.Name="Dismiss report" Margin="8,0,0,0" />
             <Button DockPanel.Dock="Right" Content="Undo" Command="{Binding UndoCommand}" Margin="8,0,0,0" VerticalAlignment="Center"

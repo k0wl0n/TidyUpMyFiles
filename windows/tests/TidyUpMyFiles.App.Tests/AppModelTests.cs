@@ -567,6 +567,37 @@ public sealed class AppModelTests : IDisposable
     }
 
     [Fact]
+    public void Overview_OrbBreathesOnlyWhileWaitingWithAnimationsOn()
+    {
+        var output = Path.Combine(Root, "Out");
+        new RulesStore(RulesFile).Save(new RulesConfig(Folders: [new WatchedFolder(Inbox, Rules: [MoveByExtension("txt", output, RuleMode.Preview)])]));
+        MakeFile("a.txt");
+        var model = NewModel();
+        var preview = OnUi(() => new PreviewModel(model));
+        using var overview = OnUi(() => new OverviewModel(model, animationsEnabled: () => true));
+        using var still = OnUi(() => new OverviewModel(model, animationsEnabled: () => false));
+
+        Assert.True(OnUi(() => overview.OrbBreathes), "the Scan button breathes while it waits");
+        Assert.False(OnUi(() => still.OrbBreathes), "no breathing when Windows animation effects are off");
+
+        OnUi(() =>
+        {
+            model.SimulateAll();
+            Assert.True(overview.IsWorking);
+            Assert.False(overview.OrbBreathes, "no breathing while busy");
+            Assert.Null(overview.OrbGlyph);
+            Assert.True(overview.OrbShowsRing || overview.OrbShowsSpinner, "busy shows a progress ring or a spinner");
+        });
+        Assert.True(WaitUntil(() => !model.Busy && preview.Groups.Count == 1));
+        Assert.True(OnUi(() => overview.OrbBreathes), "See results breathes too");
+
+        OnUi(preview.RunAll);
+        Assert.True(WaitUntil(() => !model.Busy && model.LastRun is not null && model.Previews.Count == 0));
+        Assert.Equal(OverviewStage.Done, OnUi(() => overview.Stage));
+        Assert.False(OnUi(() => overview.OrbBreathes), "no breathing once everything is tidy");
+    }
+
+    [Fact]
     public void EditRule_RenameLeavesConditionUntouchedInFile()
     {
         Condition unusual = new Condition.All(

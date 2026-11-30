@@ -178,10 +178,7 @@
                         </Style>
                     </Border.Style>
                     <DockPanel>
-                        <Border DockPanel.Dock="Left" Width="24" Height="24" CornerRadius="7" Margin="0,0,8,0"
-                                Background="{Binding BrushKey, Converter={StaticResource BrushFromKey}}">
-                            <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="11" Foreground="White" HorizontalAlignment="Center" />
-                        </Border>
+                        <views:IconTile DockPanel.Dock="Left" Margin="0,0,8,0" Background="{Binding BrushKey, Converter={StaticResource BrushFromKey}}" Size="26" Glyph="{Binding Glyph}" />
                         <StackPanel>
                             <TextBlock Text="{Binding Value}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
                             <TextBlock Text="{Binding Label}" FontSize="11" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextSecondaryBrush}" />

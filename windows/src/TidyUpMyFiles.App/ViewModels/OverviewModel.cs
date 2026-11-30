@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.IO;
+using System.Windows;
 using TidyUpMyFiles.Core.Execution;
 using TidyUpMyFiles.Core.Storage;
 
@@ -32,11 +33,14 @@ public sealed record TemplateRow(string Title, string Detail, string Glyph, stri
 public sealed class OverviewModel : ObservableObject, IDisposable
 {
     private readonly AppModel model;
+    private readonly Func<bool> animationsEnabled;
 
-    public OverviewModel(AppModel model)
+    /// <param name="animationsEnabled">Whether Windows "Animation effects" is on; defaults to the system setting.</param>
+    public OverviewModel(AppModel model, Func<bool>? animationsEnabled = null)
     {
         ArgumentNullException.ThrowIfNull(model);
         this.model = model;
+        this.animationsEnabled = animationsEnabled ?? (() => SystemParameters.ClientAreaAnimation);
         OrbCommand = new RelayCommand(PressOrb, () => Stage != OverviewStage.Working);
         WatchFolderCommand = new RelayCommand(model.AddFolder);
         UndoLastCommand = new RelayCommand(model.UndoLast);
@@ -55,6 +59,7 @@ public sealed class OverviewModel : ObservableObject, IDisposable
         });
         UseRecommendedCommand = new RelayCommand(model.InstallRecommended);
         model.PropertyChanged += OnModelChanged;
+        SystemParameters.StaticPropertyChanged += OnSystemParameterChanged;
     }
 
     public RelayCommand OrbCommand { get; }
@@ -136,14 +141,32 @@ public sealed class OverviewModel : ObservableObject, IDisposable
         _ => "Scan again",
     };
 
-    public string OrbGlyph => Stage switch
+    /// <summary>The symbol above the title: none while busy, and drawn sparkles (not a glyph) for Start.</summary>
+    public string? OrbGlyph => Stage switch
     {
-        OverviewStage.Setup => "",
         OverviewStage.Scan => "",
-        OverviewStage.Working => "",
         OverviewStage.Results => "",
-        _ => "",
+        OverviewStage.Done => "",
+        _ => null,
     };
+
+    public bool OrbShowsSparkles => Stage == OverviewStage.Setup;
+
+    /// <summary>The title is smaller while busy so "Scanning…" fits inside the circle.</summary>
+    public double OrbTitleSize => IsWorking ? 18 : 24;
+
+    /// <summary>How much of the current run is done, or null when that isn't known yet.</summary>
+    public double? OrbFraction => IsWorking && model.Progress is { Total: > 0 } work ? work.Fraction : null;
+
+    public bool OrbShowsRing => OrbFraction is not null;
+
+    public bool OrbShowsSpinner => IsWorking && OrbFraction is null;
+
+    /// <summary>
+    /// The button slowly "breathes" while it waits for a press (the Mac app's OrbButton). It keeps still while busy,
+    /// once everything is tidy, and when Windows "Animation effects" is off.
+    /// </summary>
+    public bool OrbBreathes => Stage is not (OverviewStage.Working or OverviewStage.Done) && animationsEnabled();
 
     public string OrbHelp => Stage switch
     {
@@ -256,7 +279,19 @@ public sealed class OverviewModel : ObservableObject, IDisposable
 
     public void MakeRecommendedLive() => model.MakeRecommendedLive();
 
-    public void Dispose() => model.PropertyChanged -= OnModelChanged;
+    public void Dispose()
+    {
+        model.PropertyChanged -= OnModelChanged;
+        SystemParameters.StaticPropertyChanged -= OnSystemParameterChanged;
+    }
+
+    private void OnSystemParameterChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SystemParameters.ClientAreaAnimation))
+        {
+            OnChanged(nameof(OrbBreathes));
+        }
+    }
 
     internal static ActivityLine Line(ActivityRecord record) => new(
         Path.GetFileName(record.SourcePath),
@@ -327,6 +362,7 @@ public sealed class OverviewModel : ObservableObject, IDisposable
     private static readonly string[] StageProperties =
     [
         nameof(Stage), nameof(OrbTitle), nameof(OrbSubtitle), nameof(OrbGlyph), nameof(OrbHelp), nameof(IsWorking), nameof(Headline),
+        nameof(OrbShowsSparkles), nameof(OrbTitleSize), nameof(OrbFraction), nameof(OrbShowsRing), nameof(OrbShowsSpinner), nameof(OrbBreathes),
         nameof(Explanation), nameof(ShowsResults), nameof(ShowsDone), nameof(ShowsUndoLast), nameof(ShowsUndoRun),
     ];
 }

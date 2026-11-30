@@ -15,11 +15,6 @@
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         </Style>
-        <Style x:Key="CardIcon" TargetType="Border">
-            <Setter Property="Width" Value="22" />
-            <Setter Property="Height" Value="22" />
-            <Setter Property="CornerRadius" Value="6" />
-        </Style>
     </UserControl.Resources>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
@@ -57,9 +52,7 @@
             <Border Style="{StaticResource EditorCard}">
                 <StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                        <Border Style="{StaticResource CardIcon}" Background="{DynamicResource SectionRulesBrush}">
-                            <TextBlock Text="&#xE71C;" Style="{StaticResource Glyph}" Foreground="White" FontSize="11" HorizontalAlignment="Center" />
-                        </Border>
+                        <views:IconTile Size="24" Background="{DynamicResource SectionRulesBrush}" Glyph="&#xE71C;" />
                         <TextBlock Text="When" Style="{StaticResource CardTitle}" />
                     </StackPanel>
                     <views:ConditionEditor DataContext="{Binding Condition}" />
@@ -70,9 +63,7 @@
             <Border Style="{StaticResource EditorCard}">
                 <StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                        <Border Style="{StaticResource CardIcon}" Background="{DynamicResource SectionOverviewBrush}">
-                            <TextBlock Text="&#xE72A;" Style="{StaticResource Glyph}" Foreground="White" FontSize="11" HorizontalAlignment="Center" />
-                        </Border>
+                        <views:IconTile Size="24" Background="{DynamicResource SectionOverviewBrush}" Glyph="&#xE72A;" />
                         <TextBlock Text="Do, in order" Style="{StaticResource CardTitle}" />
                     </StackPanel>
                     <views:ActionEditor DataContext="{Binding Actions}" />
@@ -83,9 +74,7 @@
             <Border Style="{StaticResource EditorCard}">
                 <StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                        <Border Style="{StaticResource CardIcon}" Background="{DynamicResource SectionPreviewBrush}">
-                            <TextBlock Text="&#xE890;" Style="{StaticResource Glyph}" Foreground="White" FontSize="11" HorizontalAlignment="Center" />
-                        </Border>
+                        <views:IconTile Size="24" Background="{DynamicResource SectionPreviewBrush}" Glyph="&#xE890;" />
                         <TextBlock Text="Live preview — matching items now" Style="{StaticResource CardTitle}" />
                     </StackPanel>
                     <ProgressBar IsIndeterminate="True" Height="4" Width="120" HorizontalAlignment="Left"

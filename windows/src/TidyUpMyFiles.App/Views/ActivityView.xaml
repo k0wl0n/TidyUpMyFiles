@@ -79,10 +79,7 @@
                                     </ItemsPanelTemplate>
                                 </ItemsControl.ItemsPanel>
                             </ItemsControl>
-                            <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="9" Margin="0,0,12,0"
-                                    Background="{Binding BrushKey, Converter={StaticResource BrushFromKey}}">
-                                <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="15" Foreground="White" HorizontalAlignment="Center" />
-                            </Border>
+                            <views:IconTile DockPanel.Dock="Left" Margin="0,0,12,0" Background="{Binding BrushKey, Converter={StaticResource BrushFromKey}}" Size="36" Glyph="{Binding Glyph}" />
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
                                 <TextBlock Text="{Binding Subtitle}" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextSecondaryBrush}" />

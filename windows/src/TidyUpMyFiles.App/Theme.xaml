@@ -73,6 +73,10 @@
         <GradientStop Color="#D99A4D" Offset="1" />
     </LinearGradientBrush>
 
+    <!-- Drawn symbols for what the icon fonts lack (24×24 design box): the Overview sparkles and the AI wand. -->
+    <StreamGeometry x:Key="SparklesGeometry">M10,5 Q11.08,12.92 19,14 Q11.08,15.08 10,23 Q8.92,15.08 1,14 Q8.92,12.92 10,5 Z M19,0.5 Q19.54,4.46 23.5,5 Q19.54,5.54 19,9.5 Q18.46,5.54 14.5,5 Q18.46,4.46 19,0.5 Z</StreamGeometry>
+    <StreamGeometry x:Key="WandGeometry">M1.6,20.3 L13,8.9 Q13.8,8.1 14.6,8.9 L15.1,9.4 Q15.9,10.2 15.1,11 L3.7,22.4 Q2.9,23.2 2.1,22.4 L1.6,21.9 Q0.8,21.1 1.6,20.3 Z M18,0.5 Q18.66,5.34 23.5,6 Q18.66,6.66 18,11.5 Q17.34,6.66 12.5,6 Q17.34,5.34 18,0.5 Z M7.5,1.5 Q7.86,4.14 10.5,4.5 Q7.86,4.86 7.5,7.5 Q7.14,4.86 4.5,4.5 Q7.14,4.14 7.5,1.5 Z M20.5,14.5 Q20.86,17.14 23.5,17.5 Q20.86,17.86 20.5,20.5 Q20.14,17.86 17.5,17.5 Q20.14,17.14 20.5,14.5 Z</StreamGeometry>
+
     <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
 
     <!-- Card used for every panel. -->

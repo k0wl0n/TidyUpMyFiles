@@ -21,6 +21,9 @@ Each release's notes on [GitHub Releases](../../releases) are generated from the
   files from a Mac with `/` still load unchanged.
 - Watching a folder that is already watched selects it instead of adding it twice; a rules file that lists a
   folder twice shows a warning instead of being merged quietly.
+- The big Scan button looks and moves like the Mac one: it slowly breathes while it waits (not while busy, not
+  when everything is tidy, and never when Windows "Animation effects" is off) and shows a progress ring while
+  working. Section icons are larger rounded tiles like the Mac's, and the app icon is sharp at small sizes.
 
 ### Changed
 

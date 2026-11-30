@@ -121,11 +121,7 @@
                     </Button>
                 </StackPanel>
                 <StackPanel>
-                    <Border Width="30" Height="30" CornerRadius="8" HorizontalAlignment="Left"
-                            Background="{Binding BrushKey, Converter={StaticResource BrushFromKey}}">
-                        <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" Foreground="White" FontSize="14"
-                                   HorizontalAlignment="Center" />
-                    </Border>
+                    <views:IconTile HorizontalAlignment="Left" Background="{Binding BrushKey, Converter={StaticResource BrushFromKey}}" Size="36" Glyph="{Binding Glyph}" />
                     <TextBlock Text="{Binding Title}" Style="{StaticResource Heading}" Margin="0,8,0,2" />
                     <TextBlock Text="{Binding Detail}" Style="{StaticResource Caption}" FontSize="13" />
                     <Border Margin="0,8,0,0" CornerRadius="9" Padding="8,3" HorizontalAlignment="Left"

@@ -73,7 +73,8 @@ public partial class MainWindow : Window
         // The Overview tells its own story around its main button, so it has no header.
         Header.Visibility = section == AppSection.Overview ? Visibility.Collapsed : Visibility.Visible;
         HeaderTile.SetResourceReference(Border.BackgroundProperty, section.TileBrushKey());
-        HeaderGlyph.Text = section.Glyph();
+        HeaderTile.Glyph = section.Glyph();
+        HeaderTile.Shape = section.ShapeKey() is { } shapeKey ? TryFindResource(shapeKey) as Geometry : null;
         HeaderTitle.Text = section.Title();
         HeaderSubtitle.Text = section.Subtitle();
         // The Overview tells the same story around its main button; every other screen shows the run report above it.
@@ -193,6 +194,8 @@ public sealed class SectionItem(AppSection section) : INotifyPropertyChanged
     public string Glyph => Section.Glyph();
 
     public Brush? Tile => Application.Current?.TryFindResource(Section.TileBrushKey()) as Brush;
+
+    public Geometry? Shape => Section.ShapeKey() is { } key ? Application.Current?.TryFindResource(key) as Geometry : null;
 
     public string? Badge
     {

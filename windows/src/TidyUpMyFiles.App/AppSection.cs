@@ -57,17 +57,25 @@ public static class AppSections
         _ => "",
     };
 
-    /// <summary>A Segoe Fluent Icons / Segoe MDL2 Assets glyph.</summary>
+    /// <summary>A Segoe Fluent Icons / Segoe MDL2 Assets glyph, chosen to read like the Mac app's symbol.</summary>
     public static string Glyph(this AppSection section) => section switch
     {
-        AppSection.Overview => "",
+        AppSection.Overview => "",
         AppSection.Rules => "",
         AppSection.Preview => "",
         AppSection.Activity => "",
         AppSection.SmartTrash => "",
-        AppSection.Ai => "",
+        AppSection.Ai => "",
         AppSection.General => "",
         _ => "",
+    };
+
+    /// <summary>Resource key of a drawn symbol (Theme.xaml) that replaces the glyph, or null to use the glyph.</summary>
+    public static string? ShapeKey(this AppSection section) => section switch
+    {
+        AppSection.Overview => "SparklesGeometry",
+        AppSection.Ai => "WandGeometry",
+        _ => null,
     };
 
     /// <summary>Resource key of the section's icon tile brush (Theme.xaml).</summary>

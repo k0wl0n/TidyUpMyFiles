@@ -91,7 +91,11 @@ public sealed class ActivityLogTests : SandboxTest
         var first = Store.BeginBatch("run now", "/x");
         foreach (var name in new[] { "a", "b" })
         {
-            Store.Insert(new ActivityRecord { BatchId = first, RuleName = "R", Action = "move", Status = ActivityStatus.Done, SourcePath = $"/x/{name}" });
+            Store.Insert(new ActivityRecord
+            {
+                BatchId = first, RuleName = "R", Action = "move", Status = ActivityStatus.Done, SourcePath = $"/x/{name}",
+                Undo = new UndoInfo { Kind = UndoKind.MoveBack, OriginalPath = $"/x/{name}", CurrentPath = $"/y/{name}" },
+            });
         }
         Store.Insert(new ActivityRecord { BatchId = first, RuleName = "R", Action = "trash", Status = ActivityStatus.Done, SourcePath = "/x/c" });
         Store.Insert(new ActivityRecord { BatchId = first, RuleName = "R", Action = "move", Status = ActivityStatus.Failed, SourcePath = "/x/d" });

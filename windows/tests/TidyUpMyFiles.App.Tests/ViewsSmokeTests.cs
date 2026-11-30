@@ -28,6 +28,8 @@ public sealed class ViewsSmokeTests : IDisposable
         var rulesFile = Path.Combine(Root, "rules.yaml");
         new RulesStore(rulesFile).Save(new RulesConfig(Folders: [new WatchedFolder(inbox, Rules: [EveryStepRule(), new Rule("Second", new Condition.All([]), [])])]));
 
+        var sampleRoot = PreparePreviewSample(out var sampleInbox, out var sampleOutput, out var sampleRules);
+
         OnStaThread(() =>
         {
             var bindingErrors = new BindingErrorListener();
@@ -38,6 +40,8 @@ public sealed class ViewsSmokeTests : IDisposable
             {
                 new App().InitializeComponent();
             }
+
+            LayOutPreviewAndActivity(sampleRoot, sampleInbox, sampleOutput, sampleRules);
 
             using var model = new AppModel(new AppModelOptions
             {
@@ -77,6 +81,117 @@ public sealed class ViewsSmokeTests : IDisposable
             PresentationTraceSources.DataBindingSource.Listeners.Remove(bindingErrors);
             Assert.Empty(bindingErrors.Errors);
         });
+    }
+
+    /// <summary>Sample files for the Preview and Activity screens, in their own folder so they don't mix with the editor test.</summary>
+    private string PreparePreviewSample(out string inbox, out string output, out string rulesFile)
+    {
+        var sampleRoot = Path.Combine(Root, "Preview");
+        inbox = Path.Combine(sampleRoot, "Inbox");
+        output = Path.Combine(sampleRoot, "Out");
+        Directory.CreateDirectory(inbox);
+        Directory.CreateDirectory(output);
+        File.WriteAllText(Path.Combine(output, "note 0.txt"), "already here");
+        for (var index = 0; index < 40; index++)
+        {
+            File.WriteAllText(Path.Combine(inbox, $"note {index}.txt"), "x");
+        }
+
+        File.WriteAllText(Path.Combine(inbox, "old.log"), "x");
+        rulesFile = Path.Combine(sampleRoot, "rules.yaml");
+        new RulesStore(rulesFile).Save(new RulesConfig(Folders:
+        [
+            new WatchedFolder(inbox, Rules:
+            [
+                new Rule("Notes", new Condition.FileExtension(["txt"]), [new RuleAction.Move(output, true, ConflictPolicy.Rename)]),
+                new Rule("Logs", new Condition.FileExtension(["log"]), [new RuleAction.Trash()]),
+            ]),
+        ]));
+        return sampleRoot;
+    }
+
+    private static void LayOutPreviewAndActivity(string sampleRoot, string inbox, string output, string rulesFile)
+    {
+        {
+            var bindingErrors = new BindingErrorListener();
+            PresentationTraceSources.Refresh();
+            PresentationTraceSources.DataBindingSource.Listeners.Add(bindingErrors);
+            PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Warning;
+            // Posted work runs here, on this thread, when the test asks (pumping the real dispatcher would start the whole app).
+            System.Collections.Concurrent.ConcurrentQueue<Action> posted = new();
+            using var model = new AppModel(new AppModelOptions
+            {
+                RulesFile = rulesFile,
+                SettingsFile = Path.Combine(sampleRoot, "settings.yaml"),
+                DatabaseFile = Path.Combine(sampleRoot, "activity.sqlite"),
+                Trash = new FolderTrash(Path.Combine(sampleRoot, "Trash")),
+                TrashListing = new FolderTrashListing(Path.Combine(sampleRoot, "Trash")),
+                Opener = new NoOpener(),
+                Guardrail = new SafetyGuard(sampleRoot, [Path.Combine(sampleRoot, "AppData")]),
+                PostToUi = posted.Enqueue,
+                ReadOnly = true,
+            });
+            var store = model.Organizer!.Store;
+            var batch = store.BeginBatch("approved", inbox);
+            store.Insert(new ActivityRecord
+            {
+                BatchId = batch, RuleName = "Notes", Action = "move", Status = ActivityStatus.Done, SourcePath = Path.Combine(inbox, "a.txt"),
+                TargetPath = Path.Combine(output, "a.txt"),
+                Undo = new UndoInfo { Kind = UndoKind.MoveBack, OriginalPath = Path.Combine(inbox, "a.txt"), CurrentPath = Path.Combine(output, "a.txt") },
+            });
+            store.Insert(new ActivityRecord
+            {
+                BatchId = batch, RuleName = "Notes", Action = "move", Status = ActivityStatus.Failed, SourcePath = Path.Combine(inbox, "b.txt"),
+                Message = "The file is open in another program.",
+            });
+            model.RefreshActivity();
+            model.LastRun = RunReport.FromRecords([.. store.RecordsInBatch(batch).Reverse()], [batch], "Approved items");
+
+            var window = new MainWindow(model)
+            {
+                ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000,
+            };
+            window.Show();
+            model.SimulateAll();
+            PumpUntil(posted, () => !model.Busy && model.PreviewDetails.Count == 41 && !model.InspectingPreviews);
+            Assert.Equal(41, model.PreviewDetails.Count);
+
+            window.StageScene("preview-folded");
+            window.UpdateLayout();
+            Assert.Contains(Descendants<TextBlock>(window), text => text.Text == "41");
+            Assert.Contains(Descendants<TextBlock>(window), text => text.Text.Contains("and 37 more", StringComparison.Ordinal)
+                || text.Text.Contains("and 38 more", StringComparison.Ordinal));
+            Assert.Contains(Descendants<Button>(window), button => button.Content as string == "See What Happened");
+
+            window.StageScene("preview-attention");
+            window.UpdateLayout();
+            Assert.Contains(Descendants<TextBlock>(window), text => text.Text.StartsWith("1 item(s)", StringComparison.Ordinal));
+
+            window.StageScene("activity-steps");
+            window.UpdateLayout();
+            Assert.NotEmpty(Descendants<DataGrid>(window));
+            model.Section = AppSection.Activity;
+            window.UpdateLayout();
+            Assert.Contains(Descendants<TextBlock>(window), text => text.Text == "Export CSV…");
+
+            window.Close();
+            PresentationTraceSources.DataBindingSource.Listeners.Remove(bindingErrors);
+            Assert.Empty(bindingErrors.Errors);
+        }
+    }
+
+    private static void PumpUntil(System.Collections.Concurrent.ConcurrentQueue<Action> posted, Func<bool> done)
+    {
+        var watch = Stopwatch.StartNew();
+        while (!done() && watch.Elapsed < TimeSpan.FromSeconds(10))
+        {
+            while (posted.TryDequeue(out var action))
+            {
+                action();
+            }
+
+            Thread.Sleep(20);
+        }
     }
 
     public void Dispose()

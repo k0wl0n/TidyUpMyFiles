@@ -147,7 +147,10 @@ public sealed record RunSummary(long Id, DateTimeOffset StartedAt, string Trigge
 
     public int Count(ActivityStatus status) => StatusCounts.GetValueOrDefault(status);
 
-    public bool CanUndo => Count(ActivityStatus.Done) > 0;
+    /// <summary>Steps (done, or failed with something to put back) that still have undo data.</summary>
+    public int UndoableCount { get; internal set; }
+
+    public bool CanUndo => UndoableCount > 0;
 }
 
 public sealed class ActivityStoreException(string message) : Exception($"Activity database: {message}");
@@ -274,7 +277,8 @@ public sealed class ActivityStore : IDisposable
     {
         lock (gate)
         {
-            const string Sql = "SELECT b.id, b.started_at, b.trigger, b.folder, a.status, a.action, COUNT(*) "
+            const string Sql = "SELECT b.id, b.started_at, b.trigger, b.folder, a.status, a.action, COUNT(*), "
+                + "SUM(CASE WHEN a.status IN ('done', 'failed') AND a.undo_json IS NOT NULL THEN 1 ELSE 0 END) "
                 + "FROM batches b JOIN activities a ON a.batch_id = b.id "
                 + "WHERE b.id IN (SELECT DISTINCT batch_id FROM activities ORDER BY batch_id DESC LIMIT $limit) "
                 + "GROUP BY b.id, a.status, a.action ORDER BY b.id DESC";
@@ -295,6 +299,7 @@ public sealed class ActivityStore : IDisposable
                 var status = ActivityStatuses.Parse(Text(reader, 4)) ?? ActivityStatus.Failed;
                 var action = Text(reader, 5) ?? "";
                 var count = (int)reader.GetInt64(6);
+                run.UndoableCount += (int)reader.GetInt64(7);
                 run.StatusCounts[status] = run.StatusCounts.GetValueOrDefault(status) + count;
                 if (status is ActivityStatus.Done or ActivityStatus.Undone)
                 {

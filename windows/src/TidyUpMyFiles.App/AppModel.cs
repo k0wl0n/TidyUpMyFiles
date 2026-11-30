@@ -1161,15 +1161,18 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
         Section = AppSection.Activity;
     }
 
+    /// <summary>Undoes every batch of a run in the background, then clears the report.</summary>
     public void UndoRun(RunReport report)
     {
         ArgumentNullException.ThrowIfNull(report);
-        foreach (var batch in report.BatchIds)
+        var batches = report.BatchIds.ToList();
+        RunInBackground("Undoing the run", () => UndoBatches(batches), () =>
         {
-            UndoBatch(batch);
-        }
-
-        LastRun = null;
+            if (lastRun == report)
+            {
+                LastRun = null;
+            }
+        });
     }
 
     // Activity and undo
@@ -1245,26 +1248,79 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
         RefreshActivity();
     }
 
-    public void UndoBatch(long batchId)
+    /// <summary>Undoes a whole run from Activity, off the UI thread.</summary>
+    public void UndoBatch(long batchId) => RunInBackground("Undoing the run", () => UndoBatches([batchId]));
+
+    private string? UndoBatches(IReadOnlyList<long> batchIds)
     {
         if (Organizer is not { } organizer)
+        {
+            return null;
+        }
+
+        var failures = batchIds.SelectMany(batch => organizer.Undo.UndoBatch(batch)).ToList();
+        return failures.Count == 0
+            ? "Undid the whole run."
+            : $"Undid the run; {failures.Count} step(s) could not be undone: {string.Join("; ", failures.Select(failure => failure.Error.Message))}";
+    }
+
+    /// <summary>Saves the steps matching <paramref name="query"/> as a spreadsheet file (UTF-8 with a BOM, so Excel reads it right).</summary>
+    public void ExportActivity(ActivityQuery query, string path)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        if (store is null)
         {
             return;
         }
 
-        try
+        RunInBackground("Saving the activity list", () =>
         {
-            var failures = organizer.Undo.UndoBatch(batchId);
-            Message = failures.Count == 0
-                ? "Undid the whole run."
-                : $"Undid the run; {failures.Count} step(s) could not be undone: {string.Join("; ", failures.Select(failure => failure.Error.Message))}";
-        }
-        catch (Exception error) when (error is not OutOfMemoryException)
+            try
+            {
+                var all = store.Query(query with { Limit = 100_000 });
+                File.WriteAllText(path, ActivityLogFile.Csv(all), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+                return $"Exported {all.Count} step(s) to {Path.GetFileName(path)}.";
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or ActivityStoreException)
+            {
+                return $"Export failed: {error.Message}";
+            }
+        });
+    }
+
+    /// <summary>Runs slow work behind the progress banner; its result text (if any) becomes the message.</summary>
+    private void RunInBackground(string title, Func<string?> work, Action? finished = null)
+    {
+        if (!BeginOperation(title))
         {
-            Message = error.Message;
+            return;
         }
 
-        RefreshActivity();
+        runningOperation = Task.Run(() =>
+        {
+            string? result;
+            try
+            {
+                result = work();
+            }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                result = error.Message;
+            }
+
+            Post(() =>
+            {
+                EndOperation();
+                finished?.Invoke();
+                if (result is not null)
+                {
+                    Message = result;
+                }
+
+                RefreshActivity();
+            });
+        });
     }
 
     // AI
@@ -1402,7 +1458,7 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
     };
 
     /// <summary>Sizes as Explorer writes them, with 1 KB = 1024 bytes.</summary>
-    private static string FormatBytes(long bytes)
+    internal static string FormatBytes(long bytes)
     {
         string[] units = ["bytes", "KB", "MB", "GB", "TB"];
         double size = bytes;

@@ -176,6 +176,8 @@
                 </DockPanel>
             </Border>
 
+            <ContentControl x:Name="ReportCard" DockPanel.Dock="Top" Focusable="False" />
+
             <ContentControl x:Name="SectionContent" Focusable="False" />
         </DockPanel>
     </Grid>

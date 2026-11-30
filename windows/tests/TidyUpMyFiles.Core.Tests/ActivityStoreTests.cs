@@ -62,6 +62,22 @@ public sealed class ActivityStoreTests : SandboxTest
     }
 
     [Fact]
+    public void RunCanUndoWhenAnyStepHasUndoData()
+    {
+        var onlyFailedWithUndo = Store.BeginBatch("t", "/x");
+        Add(onlyFailedWithUndo, status: ActivityStatus.Failed, undo: MoveBack());
+        Add(onlyFailedWithUndo, status: ActivityStatus.Skipped);
+        var nothingToPutBack = Store.BeginBatch("t", "/x");
+        Add(nothingToPutBack);
+        Add(nothingToPutBack, status: ActivityStatus.Undone, undo: MoveBack());
+
+        var runs = Store.Runs().ToDictionary(run => run.Id);
+
+        Assert.True(runs[onlyFailedWithUndo].CanUndo, "a failed step with undo data can be put back");
+        Assert.False(runs[nothingToPutBack].CanUndo);
+    }
+
+    [Fact]
     public void QueryFiltersBySearchStatusActionAndSince()
     {
         var batch = Store.BeginBatch("t", "/x");

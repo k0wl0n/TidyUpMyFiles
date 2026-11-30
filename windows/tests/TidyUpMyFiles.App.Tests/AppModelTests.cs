@@ -455,6 +455,132 @@ public sealed class AppModelTests : IDisposable
         Assert.Equal(output, ((RuleAction.Move)new RulesStore(RulesFile).Load().Folders[0].Rules[0].Actions[0]).Destination);
     }
 
+    private static Rule MoveByExtension(string extension, string destination, RuleMode mode) =>
+        new($"{extension} files", new Condition.FileExtension([extension]),
+            [new RuleAction.Move(destination, true, ConflictPolicy.Rename)], Mode: mode);
+
+    [Fact]
+    public void ApprovePreview_RunsAndRecords()
+    {
+        var output = Path.Combine(Root, "Out");
+        new RulesStore(RulesFile).Save(new RulesConfig(Folders: [new WatchedFolder(Inbox, Rules: [MoveByExtension("txt", output, RuleMode.Preview)])]));
+        MakeFile("a.txt");
+        MakeFile("b.txt");
+        var model = NewModel();
+        var preview = OnUi(() => new PreviewModel(model));
+        OnUi(model.SimulateAll);
+        Assert.True(WaitUntil(() => preview.Groups.Sum(group => group.Rows.Count) == 2), "both waiting items are listed");
+        Assert.Equal(PreviewText.Abbreviated(output), OnUi(() => preview.Groups.Single().Title));
+
+        OnUi(() =>
+        {
+            preview.RunAll();
+            Assert.True(model.Busy, "the run happens off the UI thread");
+        });
+
+        Assert.True(WaitUntil(() => !model.Busy && model.LastRun is not null), "the run finishes and is reported");
+        Assert.True(File.Exists(Path.Combine(output, "a.txt")));
+        Assert.True(File.Exists(Path.Combine(output, "b.txt")));
+        Assert.Equal(2, OnUi(() => model.Records(new ActivityQuery { Status = ActivityStatus.Done }).Count));
+        Assert.True(WaitUntil(() => preview.Groups.Count == 0), "approved items leave the list");
+        Assert.Equal("approved", model.Organizer!.Store.Runs()[0].Trigger);
+    }
+
+    [Fact]
+    public void PreviewFolding_SurvivesRescan()
+    {
+        var textOut = Path.Combine(Root, "TextOut");
+        var pdfOut = Path.Combine(Root, "PdfOut");
+        new RulesStore(RulesFile).Save(new RulesConfig(Folders:
+            [new WatchedFolder(Inbox, Rules: [MoveByExtension("txt", textOut, RuleMode.Preview), MoveByExtension("pdf", pdfOut, RuleMode.Preview)])]));
+        for (var index = 0; index < 18; index++)
+        {
+            MakeFile($"note {index}.txt");
+            MakeFile($"paper {index}.pdf");
+        }
+
+        var model = NewModel();
+        var preview = OnUi(() => new PreviewModel(model));
+        OnUi(model.SimulateAll);
+        Assert.True(WaitUntil(() => preview.Groups.Count == 2 && !model.Busy && !model.InspectingPreviews));
+        Assert.True(OnUi(() => preview.Groups.All(group => group.IsCollapsed)), "a big list opens folded");
+
+        OnUi(() => preview.Groups.Single(group => group.Title == PreviewText.Abbreviated(textOut)).ToggleCollapse());
+        MakeFile("new arrival.txt");
+        OnUi(model.SimulateAll);
+        Assert.True(WaitUntil(() => !model.Busy && !model.InspectingPreviews && preview.Groups.Any(group => group.Title == PreviewText.Abbreviated(textOut) && group.Count == 19)));
+
+        OnUi(() =>
+        {
+            Assert.False(preview.Groups.Single(group => group.Title == PreviewText.Abbreviated(textOut)).IsCollapsed, "what was unfolded stays unfolded");
+            Assert.True(preview.Groups.Single(group => group.Title == PreviewText.Abbreviated(pdfOut)).IsCollapsed, "what was folded stays folded");
+        });
+    }
+
+    [Fact]
+    public void UndoRun_FromActivity()
+    {
+        var output = Path.Combine(Root, "Out");
+        new RulesStore(RulesFile).Save(new RulesConfig(Folders: [new WatchedFolder(Inbox, Rules: [MoveByExtension("txt", output, RuleMode.Live)])]));
+        MakeFile("a.txt");
+        MakeFile("b.txt");
+        var model = NewModel();
+        var activity = OnUi(() => new ActivityModel(model));
+        OnUi(model.RunNowAll);
+        Assert.True(WaitUntil(() => !model.Busy && model.LastRun is not null));
+        var card = OnUi(() => Assert.Single(activity.Runs));
+        Assert.True(card.CanUndo);
+
+        OnUi(() =>
+        {
+            card.Undo();
+            Assert.True(model.Busy, "undoing a run happens off the UI thread");
+        });
+
+        Assert.True(WaitUntil(() => !model.Busy));
+        Assert.True(File.Exists(Path.Combine(Inbox, "a.txt")));
+        Assert.True(File.Exists(Path.Combine(Inbox, "b.txt")));
+        Assert.Equal(2, OnUi(() => model.Records(new ActivityQuery { Status = ActivityStatus.Undone }).Count));
+        Assert.False(OnUi(() => activity.Runs[0].CanUndo));
+    }
+
+    [Fact]
+    public void ExportCsv_WritesAllRows()
+    {
+        var model = NewModel();
+        var store = model.Organizer!.Store;
+        var batch = store.BeginBatch("run now", Inbox);
+        for (var index = 0; index < 650; index++)
+        {
+            store.Insert(new ActivityRecord
+            {
+                BatchId = batch, RuleName = "R", Action = "move", SourcePath = Path.Combine(Inbox, $"f{index}.txt"),
+                Status = index % 10 == 0 ? ActivityStatus.Failed : ActivityStatus.Done, Message = index == 0 ? "a, \"quoted\" note" : "",
+            });
+        }
+
+        var activity = OnUi(() => new ActivityModel(model));
+        var file = Path.Combine(Root, "export.csv");
+        OnUi(() =>
+        {
+            activity.ExportCsv(file);
+            Assert.True(model.Busy, "exporting happens off the UI thread");
+        });
+
+        Assert.True(WaitUntil(() => !model.Busy));
+        var bytes = File.ReadAllBytes(file);
+        Assert.Equal([0xEF, 0xBB, 0xBF], bytes[..3]);
+        Assert.Equal(651, File.ReadAllLines(file).Length);
+        Assert.Contains("\"a, \"\"quoted\"\" note\"", File.ReadAllText(file), StringComparison.Ordinal);
+        Assert.Contains("Exported 650 step(s)", OnUi(() => model.Message), StringComparison.Ordinal);
+
+        OnUi(() => activity.Status = ActivityStatus.Failed);
+        var failedOnly = Path.Combine(Root, "failed.csv");
+        OnUi(() => activity.ExportCsv(failedOnly));
+        Assert.True(WaitUntil(() => !model.Busy));
+        Assert.Equal(66, File.ReadAllLines(failedOnly).Length);
+    }
+
     public void Dispose()
     {
         models.ForEach(model => model.Dispose());

@@ -1,0 +1,26 @@
+<UserControl x:Class="TidyUpMyFiles.App.Views.RunReportCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- The run report (DataContext: RunReportModel): shown after a run that changed something, on every screen but the Overview. -->
+    <Border Style="{StaticResource Card}" Margin="0,0,0,18" Visibility="{Binding IsVisible, Converter={StaticResource VisibleWhenTrue}}">
+        <DockPanel>
+            <Border DockPanel.Dock="Left" Width="36" Height="36" CornerRadius="10" Margin="0,0,14,0" VerticalAlignment="Center"
+                    Background="{Binding BrushKey, Converter={StaticResource BrushFromKey}}">
+                <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="16" Foreground="White" HorizontalAlignment="Center" />
+            </Border>
+            <Button DockPanel.Dock="Right" Content="&#xE711;" Style="{StaticResource IconButton}" Command="{Binding DismissCommand}"
+                    AutomationProperties.Name="Dismiss report" Margin="8,0,0,0" />
+            <Button DockPanel.Dock="Right" Content="Undo" Command="{Binding UndoCommand}" Margin="8,0,0,0" VerticalAlignment="Center"
+                    ToolTip="Put every file in this run back where it was"
+                    Visibility="{Binding ShowsUndo, Converter={StaticResource VisibleWhenTrue}}" />
+            <Button DockPanel.Dock="Right" Content="See What Happened" Command="{Binding SeeWhatHappenedCommand}"
+                    Style="{DynamicResource AccentButtonStyle}" Margin="14,0,0,0" VerticalAlignment="Center" />
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextPrimaryBrush}" />
+                <TextBlock Text="{Binding Summary}" Foreground="{DynamicResource InfoBrush}" />
+                <TextBlock Text="{Binding Examples}" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextSecondaryBrush}"
+                           Visibility="{Binding Examples, Converter={StaticResource VisibleWhenSet}}" />
+            </StackPanel>
+        </DockPanel>
+    </Border>
+</UserControl>

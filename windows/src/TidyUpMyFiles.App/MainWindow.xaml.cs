@@ -17,6 +17,9 @@ public partial class MainWindow : Window
     private readonly IReadOnlyList<SectionItem> sections;
     private OverviewView? overviewView;
     private RulesView? rulesView;
+    private PreviewView? previewView;
+    private ActivityView? activityView;
+    private RunReportCard? reportCard;
 
     public MainWindow(AppModel model)
     {
@@ -32,6 +35,9 @@ public partial class MainWindow : Window
             model.PropertyChanged -= OnModelChanged;
             overviewView?.Model.Dispose();
             rulesView?.Model.Dispose();
+            previewView?.Model.Dispose();
+            activityView?.Model.Dispose();
+            reportCard?.Model.Dispose();
         };
         ShowSection();
         UpdateBadges();
@@ -63,10 +69,14 @@ public partial class MainWindow : Window
         HeaderGlyph.Text = section.Glyph();
         HeaderTitle.Text = section.Title();
         HeaderSubtitle.Text = section.Subtitle();
+        // The Overview tells the same story around its main button; every other screen shows the run report above it.
+        ReportCard.Content = section == AppSection.Overview ? null : ReportScreen;
         SectionContent.Content = section switch
         {
             AppSection.Overview => OverviewScreen,
             AppSection.Rules => RulesScreen,
+            AppSection.Preview => PreviewScreen,
+            AppSection.Activity => ActivityScreen,
             _ => ComingNext(section),
         };
     }
@@ -96,9 +106,30 @@ public partial class MainWindow : Window
 
     private RulesView RulesScreen => rulesView ??= new RulesView(new RulesListModel(model));
 
-    /// <summary>Screenshot scenes that open a rule or a folder in Rules.</summary>
+    private PreviewView PreviewScreen => previewView ??= new PreviewView(new PreviewModel(model));
+
+    private ActivityView ActivityScreen => activityView ??= new ActivityView(new ActivityModel(model));
+
+    private RunReportCard ReportScreen => reportCard ??= new RunReportCard(new RunReportModel(model));
+
+    /// <summary>Screenshot scenes that open a rule or a folder in Rules, or stage Preview, Activity or the run report.</summary>
     internal void StageScene(string? scene)
     {
+        switch (scene)
+        {
+            case "preview-folded" or "preview-attention":
+                model.Section = AppSection.Preview;
+                PreviewScreen.Model.StageScene(scene);
+                break;
+            case "activity-steps":
+                model.Section = AppSection.Activity;
+                ActivityScreen.Model.Mode = ActivityMode.Steps;
+                break;
+            case "report" when model.Section == AppSection.Overview:
+                model.Section = AppSection.Activity;
+                break;
+        }
+
         if (scene is "rule-editor" or "rule-live" or "rules-folder")
         {
             model.Section = AppSection.Rules;

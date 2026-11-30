@@ -10,7 +10,7 @@ namespace TidyUpMyFiles.Cli;
 /// <summary>The <c>tidyup</c> command. Same commands, flags and text as the macOS command line, with Windows words.</summary>
 public static class Commands
 {
-    private const int UsageExitCode = 2;
+    private const int UsageExitCode = 64;
     private const int FailureExitCode = 1;
 
     private const string Usage = """
@@ -219,7 +219,7 @@ public static class Commands
         }
 
         var wanted = PathTools.Canonical(PathTools.ExpandTilde(filter));
-        var found = config.Folders.Where(folder => PathTools.SamePath(folder.Path, wanted)).ToList();
+        var found = config.Folders.Where(folder => PathTools.SamePath(PathTools.ExpandTilde(folder.Path), wanted)).ToList();
         return found.Count > 0 ? found : throw new MessageException($"{filter} is not a watched folder in the rules file");
     }
 
@@ -231,13 +231,15 @@ public static class Commands
         foreach (var folder in SelectFolders(config, arguments.Folder))
         {
             output.WriteLine($"== {folder.Path}");
+            // The engine works on real paths; the rules file may say ~.
+            var resolved = folder with { Path = PathTools.ExpandTilde(folder.Path) };
             if (arguments.Command == "sim")
             {
-                PrintSimulation(organizer, folder, output);
+                PrintSimulation(organizer, resolved, output);
             }
             else
             {
-                PrintRun(organizer, folder, arguments.IncludePreview, output);
+                PrintRun(organizer, resolved, arguments.IncludePreview, output);
             }
         }
     }

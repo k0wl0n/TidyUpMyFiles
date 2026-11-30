@@ -5,8 +5,7 @@ namespace TidyUpMyFiles.Core.Tests;
 [Collection("Environment")]
 public sealed class CliTests : IDisposable
 {
-    // Not in %TEMP%: that sits inside the real AppData, which the safety guard refuses to touch.
-    private readonly string home = Path.Combine(AppContext.BaseDirectory, $"cli-home-{Guid.NewGuid()}");
+    private readonly string home = Path.Combine(Path.GetTempPath(), $"TidyUpCliTests-{Guid.NewGuid()}");
     private readonly string rulesFile;
     private readonly string inbox;
 
@@ -168,20 +167,53 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
-    public void UnknownCommand_ExitCode2()
+    public void UnknownCommand_ExitCode64()
     {
         var (code, output, _) = Run("frobnicate");
 
-        Assert.Equal(2, code);
+        Assert.Equal(64, code);
         Assert.Contains("USAGE", output);
     }
 
     [Fact]
-    public void Mcp_NotAvailableYet_ExitCode2()
+    public void Mcp_NotAvailableYet_ExitCode64()
     {
         var (code, _, error) = Run("mcp");
 
-        Assert.Equal(2, code);
+        Assert.Equal(64, code);
         Assert.Contains("not available", error);
+    }
+
+    [Fact]
+    public void Help_PrintsUsage_ExitCode64()
+    {
+        var (code, output, _) = Run("sim", "--help");
+
+        Assert.Equal(64, code);
+        Assert.Contains("USAGE", output);
+    }
+
+    [Theory]
+    [InlineData("~\\Inbox")]
+    [InlineData("~/Inbox")]
+    public void Sim_FolderArgument_ExpandsTildeInRulesFile(string folderInRules)
+    {
+        File.WriteAllText(rulesFile, $$"""
+            version: 1
+            folders:
+              - path: '{{folderInRules}}'
+                rules:
+                  - name: Sort text
+                    mode: live
+                    when: { extension: txt }
+                    do:
+                      - move: '{{Path.Combine(home, "Sorted")}}'
+            """);
+        File.WriteAllText(Path.Combine(inbox, "a.txt"), "x");
+
+        var (code, output, error) = Run("sim", "--rules", rulesFile, "~/Inbox");
+
+        Assert.True(code == 0, error);
+        Assert.Contains("a.txt: [Sort text]", output);
     }
 }

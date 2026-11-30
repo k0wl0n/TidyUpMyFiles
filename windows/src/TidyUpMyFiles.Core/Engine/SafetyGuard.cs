@@ -124,7 +124,12 @@ public sealed partial class SafetyGuard
             throw new SafetyRefusal(SafetyRefusalKind.SystemFolder, $"{canonical} is a system folder");
         }
 
-        if (appDataFolders.Any(folder => IsSameOrInside(canonical, folder)))
+        // %TEMP% lies inside the real AppData, so a demo home there is exempt from the real-profile AppData rule only.
+        var inDemoHome = PathTools.IsDemoHome && IsSameOrInside(canonical, PathTools.Canonical(PathTools.HomeDirectory));
+        var protectedAppData = inDemoHome
+            ? appDataFolders.Where(folder => IsSameOrInside(folder, PathTools.Canonical(PathTools.HomeDirectory)))
+            : appDataFolders;
+        if (protectedAppData.Any(folder => IsSameOrInside(canonical, folder)))
         {
             throw new SafetyRefusal(SafetyRefusalKind.AppData, $"{canonical} is inside AppData");
         }

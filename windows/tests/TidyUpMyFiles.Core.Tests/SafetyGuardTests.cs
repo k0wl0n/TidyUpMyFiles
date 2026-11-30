@@ -17,6 +17,31 @@ public sealed class SafetyGuardTests : SandboxTest
     private SafetyGuard SandboxGuard() => new(Root, [Path.Combine(Root, "AppData")]);
 
     [Fact]
+    public void DemoHome_UnderTemp_AllowsItsOwnFolders_ButNotItsAppData_OrRealAppData()
+    {
+        var demo = Path.Combine(Path.GetTempPath(), $"TidyUpGuardDemo-{Guid.NewGuid()}");
+        DemoHome.Run(demo, () =>
+        {
+            var guard = new SafetyGuard();
+
+            Assert.True(guard.IsAllowed(Path.Combine(demo, "Downloads", "a.pdf")));
+            Assert.Equal(SafetyRefusalKind.AppData, Refused(guard, Path.Combine(demo, "AppData", "Roaming", "x")).Kind);
+            Assert.Equal(SafetyRefusalKind.AppData,
+                Refused(guard, Path.Combine(Env(Environment.SpecialFolder.UserProfile), "AppData", "Roaming", "x")).Kind);
+            Assert.Equal(SafetyRefusalKind.SystemFolder, Refused(guard, Path.Combine(WindowsFolder, "x")).Kind);
+            Assert.Equal(SafetyRefusalKind.GitFolder, Refused(guard, Path.Combine(demo, "repo", ".git", "config")).Kind);
+        });
+    }
+
+    [Fact]
+    public void NormalMode_TempPathIsStillRefused()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"TidyUpGuard-{Guid.NewGuid()}", "a.pdf");
+
+        Assert.Equal(SafetyRefusalKind.AppData, Refused(new SafetyGuard(), path).Kind);
+    }
+
+    [Fact]
     public void Guard_RefusesWindowsSystemPlaces()
     {
         var profile = Env(Environment.SpecialFolder.UserProfile);

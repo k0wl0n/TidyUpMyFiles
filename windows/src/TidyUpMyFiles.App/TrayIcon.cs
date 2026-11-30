@@ -25,6 +25,7 @@ internal sealed class TrayIcon : IDisposable
     private readonly Icon pausedIcon;
     private readonly IntPtr pausedIconHandle;
     private long? notifiedBatch;
+    private bool disposed;
 
     public TrayIcon(AppModel model, Action showWindow, Action quit)
     {
@@ -62,6 +63,12 @@ internal sealed class TrayIcon : IDisposable
 
     public void Dispose()
     {
+        if (disposed)
+        {
+            return;
+        }
+
+        disposed = true;
         model.PropertyChanged -= OnModelChanged;
         model.NotificationRequested -= Notify;
         notifyIcon.Visible = false;

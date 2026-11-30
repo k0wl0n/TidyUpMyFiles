@@ -106,6 +106,7 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
     private Task runningOperation = Task.CompletedTask;
     private int inspectGeneration;
     private volatile bool disposed;
+    private int disposeStarted;
 
     private RulesConfig config;
     private AppSettings settings;
@@ -488,6 +489,31 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    /// <summary>
+    /// Before a save: when rules.yaml on disk was changed outside the app and can't be read, copies it aside
+    /// (like at startup) so the person's text is never lost. Returns the copy's name, or null when nothing was kept.
+    /// </summary>
+    private string? KeepUnreadableRulesFile()
+    {
+        if (ReadRulesText() is not { } text || text == rulesFileText)
+        {
+            return null;
+        }
+
+        try
+        {
+            RulesYaml.Decode(text);
+            return null;
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            var folder = Path.GetDirectoryName(Path.GetFullPath(rulesStore.FilePath)) ?? "";
+            var name = $"rules.unreadable-{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}.yaml";
+            File.WriteAllText(Path.Combine(folder, name), text, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            return name;
+        }
+    }
+
     private string? ReadRulesText()
     {
         try
@@ -553,7 +579,9 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            // Probably still being written; the next change event tries again.
+            // Writes have settled (debounced), so the file really is broken. Keep the rules in use; a later fix reloads.
+            Message = $"rules.yaml was changed outside the app but can't be read ({error.Message}). "
+                + "The app keeps using the rules it had; fix the file, or change a rule here and the broken file is kept as a copy.";
             return;
         }
 
@@ -665,8 +693,14 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
 
         try
         {
+            var keptAs = KeepUnreadableRulesFile();
             rulesStore.Save(config);
             rulesFileText = ReadRulesText();
+            if (keptAs is not null)
+            {
+                Message = $"rules.yaml couldn't be read, so it was kept as {keptAs} before your changes were saved.";
+            }
+
             if (Organizer is { } organizer)
             {
                 organizer.Config = config;
@@ -757,6 +791,8 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
 
     private void EndOperation()
     {
+        // The organizer's cancel flag is shared with the watcher: clear it, or new files would be skipped from now on.
+        Organizer?.ResetCancel();
         Busy = false;
         OperationTitle = null;
         Progress = null;
@@ -1190,10 +1226,15 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
         }
 
         var ai = settings.Ai;
+        var asking = ai.Provider.IsLocal() ? "Asking the local model…" : $"Sending names and metadata to {ai.Provider.DisplayName()}…";
+        if (!BeginOperation(asking))
+        {
+            return;
+        }
+
         var key = CredentialStore.Read(ai.Provider);
-        Busy = true;
-        Message = ai.Provider.IsLocal() ? "Asking the local model…" : $"Sending names and metadata to {ai.Provider.DisplayName()}…";
-        Task.Run(async () =>
+        Message = asking;
+        runningOperation = Task.Run(async () =>
         {
             IReadOnlyList<AISuggestionItem> items = [];
             string? failure = null;
@@ -1210,7 +1251,7 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
 
             Post(() =>
             {
-                Busy = false;
+                EndOperation();
                 if (failure is not null)
                 {
                     Message = failure;
@@ -1588,7 +1629,7 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
     /// </summary>
     public void Dispose()
     {
-        if (disposed)
+        if (Interlocked.Exchange(ref disposeStarted, 1) == 1)
         {
             return;
         }

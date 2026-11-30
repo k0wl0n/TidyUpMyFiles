@@ -40,9 +40,15 @@ internal static class Links
         }
     }
 
-    public static void CreateJunction(string linkPath, string target)
+    /// <param name="setReparsePoint">Replaces the call that turns the new folder into a link. A seam for tests.</param>
+    public static void CreateJunction(string linkPath, string target, Action<SafeFileHandle, byte[]>? setReparsePoint = null)
     {
-        Directory.CreateDirectory(linkPath);
+        // CreateDirectoryW fails if anything is already there, so the folder below is certainly the one made here.
+        if (!NativeMethods.CreateDirectoryW(linkPath, IntPtr.Zero))
+        {
+            throw new IOException($"Couldn't make the link {linkPath}", new Win32Exception(Marshal.GetLastWin32Error()));
+        }
+
         try
         {
             using var handle = NativeMethods.CreateFileW(linkPath, GenericWrite, 0, IntPtr.Zero, OpenExisting,
@@ -52,21 +58,25 @@ internal static class Links
                 throw new IOException($"Couldn't make the link {linkPath}", new Win32Exception(Marshal.GetLastWin32Error()));
             }
 
-            var buffer = MountPointBuffer(Path.GetFullPath(target));
-            if (!NativeMethods.DeviceIoControl(handle, SetReparsePoint, buffer, buffer.Length, IntPtr.Zero, 0, out _, IntPtr.Zero))
-            {
-                throw new IOException($"Couldn't make the link {linkPath}", new Win32Exception(Marshal.GetLastWin32Error()));
-            }
+            (setReparsePoint ?? SetMountPoint)(handle, MountPointBuffer(Path.GetFullPath(target)));
         }
         catch
         {
-            // Only the empty folder made a moment ago is removed, never anything that was there before.
+            // The folder this call made is removed only while it is still empty; anything else stays.
             if (Directory.Exists(linkPath) && !Directory.EnumerateFileSystemEntries(linkPath).Any())
             {
                 Directory.Delete(linkPath);
             }
 
             throw;
+        }
+    }
+
+    private static void SetMountPoint(SafeFileHandle handle, byte[] buffer)
+    {
+        if (!NativeMethods.DeviceIoControl(handle, SetReparsePoint, buffer, buffer.Length, IntPtr.Zero, 0, out _, IntPtr.Zero))
+        {
+            throw new IOException("Couldn't make the link", new Win32Exception(Marshal.GetLastWin32Error()));
         }
     }
 
@@ -93,6 +103,10 @@ internal static class Links
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
         public static extern SafeFileHandle CreateFileW(string fileName, uint access, uint share, IntPtr security,
             uint creation, uint flags, IntPtr template);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool CreateDirectoryW(string path, IntPtr security);
 
         [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using TidyUpMyFiles.Core.Engine;
 using TidyUpMyFiles.Core.Execution;
 using TidyUpMyFiles.Core.Model;
 using TidyUpMyFiles.Core.Platform;
@@ -123,6 +124,75 @@ public sealed class ExecutorRecoveryTests : SandboxTest
         Assert.False(Directory.Exists(Path.Combine(Root, "Backup", "Project")));
         Assert.True(Directory.Exists(Path.Combine(Trash.Folder, "Project")));
         Assert.True(File.Exists(locked));
+    }
+
+    [Theory]
+    [InlineData("copy")]
+    [InlineData("move")]
+    public void DisplacedItemThatCantGoBack_IsRecordedWithoutPointingAtTheSource(string verb)
+    {
+        var file = MakeFile("a.txt", contents: "new");
+        var existing = MakeFile("a.txt", Path.Combine(Root, "Out"), "old");
+        Trash.LockTrashedItems = true;
+        RuleAction action = verb == "copy"
+            ? new RuleAction.Copy(Path.Combine(Root, "Out"), CreateFolders: true, ConflictPolicy.Overwrite)
+            : new RuleAction.Move(Path.Combine(Root, "Out"), CreateFolders: true, ConflictPolicy.Overwrite);
+        var rule = new Rule("Replace", new Condition.All([]), [action], AllowOverwrite: true);
+
+        var outcome = RunLocked(rule, file);
+        Trash.ReleaseLocks();
+
+        var record = Assert.Single(outcome.Records);
+        var displaced = Path.Combine(Trash.Folder, "a.txt");
+        Assert.Equal(ActivityStatus.Failed, record.Status);
+        Assert.Equal("old", Read(displaced));
+        Assert.Equal("new", Read(file));
+        Assert.Contains(displaced, record.Message, StringComparison.Ordinal);
+        // Undo must only bring the replaced file back; it must never send away or move the file the step started from.
+        var undo = Assert.IsType<UndoInfo>(record.Undo);
+        Assert.Equal(UndoKind.MoveBack, undo.Kind);
+        Assert.Equal(existing, undo.OriginalPath);
+        Assert.Equal(displaced, undo.CurrentPath);
+        AssertNoUndoPointsAtASource(outcome);
+    }
+
+    [Fact]
+    public void Copy_OfALinkThatCantBeRemade_IsSkippedWithoutUndo()
+    {
+        var real = Path.Combine(Root, "Real");
+        MakeFile("a.txt", real);
+        var link = Path.Combine(Inbox, "Shortcut");
+        if (!TryCreateJunction(link, real))
+        {
+            return; // mklink is unavailable here, so there is nothing to check.
+        }
+
+        var executor = new ActionExecutor(Store, Guard, Trash, new NoOpener(), allowShellScripts: false)
+        {
+            LinkCopier = (_, _) => throw new IOException("Windows refused"),
+        };
+        var rule = new Rule("Backup", new Condition.All([]),
+            [new RuleAction.Copy(Path.Combine(Root, "Backup"), CreateFolders: true, ConflictPolicy.Rename)]);
+        var facts = FileFactsReader.Read(link);
+        var steps = new RuleEngine(DateTimeOffset.Now, TimeZoneInfo.Local).Plan(rule, facts);
+
+        var outcome = executor.Execute(steps, facts, rule, Store.BeginBatch("test", Inbox));
+
+        var record = Assert.Single(outcome.Records);
+        Assert.Equal(ActivityStatus.Skipped, record.Status);
+        Assert.Contains("is a link", record.Message, StringComparison.Ordinal);
+        Assert.Null(record.Undo);
+        Assert.Empty(outcome.ProducedPaths);
+        Assert.False(Exists(Path.Combine(Root, "Backup", "Shortcut")));
+    }
+
+    /// <summary>No record's undo data may name the file a step started from as the thing to send away or move.</summary>
+    private static void AssertNoUndoPointsAtASource(ExecutionOutcome outcome)
+    {
+        foreach (var record in outcome.Records.Where(record => record.Undo is not null))
+        {
+            Assert.NotEqual(record.SourcePath, record.Undo!.CurrentPath, StringComparer.OrdinalIgnoreCase);
+        }
     }
 
     private static bool SameFolder(string a, string b) =>

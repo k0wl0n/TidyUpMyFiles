@@ -49,8 +49,10 @@ internal static class RecycleBin
     private const int Win32FileNameTooLong = unchecked((int)0x8007_00CE);
     private const int CopyEngineAccessDeniedSource = unchecked((int)0x8027_0021);
     private const int CopyEngineAccessDeniedDestination = unchecked((int)0x8027_0022);
-    private const int CopyEnginePathTooDeepSource = unchecked((int)0x8027_0023);
-    private const int CopyEnginePathTooDeepDestination = unchecked((int)0x8027_0024);
+    private const int CopyEnginePathTooDeepSource = unchecked((int)0x8027_001D);
+    private const int CopyEnginePathTooDeepDestination = unchecked((int)0x8027_001E);
+    private const int CopyEnginePathNotFoundSource = unchecked((int)0x8027_0023);
+    private const int CopyEnginePathNotFoundDestination = unchecked((int)0x8027_0024);
     private const int CopyEngineSharingViolationSource = unchecked((int)0x8027_0027);
     private const int CopyEngineSharingViolationDestination = unchecked((int)0x8027_0028);
     private const int CopyEngineRecycleForceNuke = unchecked((int)0x8027_0036);
@@ -224,8 +226,8 @@ internal static class RecycleBin
             CopyEnginePathTooDeepSource or CopyEnginePathTooDeepDestination or CopyEngineRecyclePathTooLong
                 or Win32FileNameTooLong
                 => new RecycleFailedException($"The path of {name} is too long for the Recycle Bin, so it stayed where it is", hresult),
-            Win32FileNotFound or Win32PathNotFound
-                => new RecycleFailedException($"{name} is no longer there", hresult),
+            Win32FileNotFound or Win32PathNotFound or CopyEnginePathNotFoundSource or CopyEnginePathNotFoundDestination
+                => new RecycleFailedException($"Couldn't find {name}; it is no longer there", hresult),
             _ => new RecycleFailedException(
                 $"Couldn't move {name} to the Recycle Bin (error 0x{hresult:X8}){SystemText(hresult)}", hresult),
         };

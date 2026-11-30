@@ -20,6 +20,9 @@ public sealed record ExecutionOutcome
 /// <summary>A step that can't run, in words for the activity log.</summary>
 public sealed class ExecutionException(string message) : Exception(message);
 
+/// <summary>The item to copy is itself a link and Windows refused to make the copy of it.</summary>
+public sealed class LinkNotCopiedException(string message) : IOException(message);
+
 /// <summary>Runs the planned steps of a matched rule on the real file system and logs each one with undo data.</summary>
 public sealed class ActionExecutor
 {
@@ -48,6 +51,9 @@ public sealed class ActionExecutor
     }
 
     public bool AllowShellScripts { get; }
+
+    /// <summary>Recreates a link at a new path. A seam so tests can make Windows refuse.</summary>
+    internal Action<FileSystemInfo, string> LinkCopier { get; init; } = Links.CopyLink;
 
     private enum StepEnd
     {
@@ -171,7 +177,8 @@ public sealed class ActionExecutor
                 return Apply(action, source, use, run, UndoKind.MoveBack, () => MoveItem(source, use.Target));
             case Resolution.Use use:
                 var skippedLinks = new List<string>();
-                return Apply(action, source, use, run, UndoKind.TrashCopy, () => CopyItem(source, use.Target, skippedLinks), skippedLinks);
+                return Apply(action, source, use, run, UndoKind.TrashCopy, () => CopyItem(source, use.Target, skippedLinks, isTopLevel: true),
+                    skippedLinks);
             default:
                 throw new InvalidOperationException("Unknown resolution");
         }
@@ -193,8 +200,7 @@ public sealed class ActionExecutor
         catch (Exception failure)
 #pragma warning restore CA1031
         {
-            LogFailedChange(action, source, use, run, kind, failure);
-            return StepEnd.StopAll;
+            return LogFailedChange(action, source, use, run, kind, failure);
         }
 
         if (kind == UndoKind.MoveBack)
@@ -216,7 +222,7 @@ public sealed class ActionExecutor
         return StepEnd.Next;
     }
 
-    private void LogFailedChange(RuleAction action, string source, Resolution.Use use, Run run, UndoKind kind, Exception failure)
+    private StepEnd LogFailedChange(RuleAction action, string source, Resolution.Use use, Run run, UndoKind kind, Exception failure)
     {
         var notes = new List<string> { PlainWords(failure) };
         string? unfinishedCopy = null;
@@ -257,18 +263,38 @@ public sealed class ActionExecutor
             }
         }
 
-        // Same shape as a finished step: undo sends CurrentPath away (a copy) or back (a move that didn't
-        // happen, so CurrentPath is the source itself), then returns DisplacedTrashPath to the target's name.
-        var undo = unfinishedCopy is null && displacedLeft is null
-            ? null
-            : new UndoInfo
+        var undo = LeftoverUndo(source, use.Target, unfinishedCopy, displacedLeft);
+        if (failure is LinkNotCopiedException && undo is null)
+        {
+            Log(run, action, source, ActivityStatus.Skipped, message: string.Join(" ", notes));
+            return StepEnd.StopRule;
+        }
+
+        Log(run, action, source, ActivityStatus.Failed, use.Target, string.Join(" ", notes), undo);
+        return StepEnd.StopAll;
+    }
+
+    /// <summary>
+    /// Undo data for what a failed step left behind. It never names the source as something to send away or move:
+    /// an unfinished copy is undone like a finished one (to the Recycle Bin, then the displaced item returns);
+    /// otherwise only the displaced item is moved back to its own name.
+    /// </summary>
+    private static UndoInfo? LeftoverUndo(string source, string target, string? unfinishedCopy, string? displacedLeft)
+    {
+        if (unfinishedCopy is not null)
+        {
+            return new UndoInfo
             {
-                Kind = kind,
+                Kind = UndoKind.TrashCopy,
                 OriginalPath = source,
-                CurrentPath = unfinishedCopy ?? source,
+                CurrentPath = unfinishedCopy,
                 DisplacedTrashPath = displacedLeft,
             };
-        Log(run, action, source, ActivityStatus.Failed, use.Target, string.Join(" ", notes), undo);
+        }
+
+        return displacedLeft is null
+            ? null
+            : new UndoInfo { Kind = UndoKind.MoveBack, OriginalPath = target, CurrentPath = displacedLeft };
     }
 
     private StepEnd Rename(RuleAction.Rename rename, string source, string? planned, Run run)
@@ -461,17 +487,23 @@ public sealed class ActionExecutor
     }
 
     /// <summary>Links (symbolic links, junctions) are copied as links and never followed, like the macOS copy.</summary>
-    private static void CopyItem(string source, string target, List<string> skippedLinks)
+    private void CopyItem(string source, string target, List<string> skippedLinks, bool isTopLevel = false)
     {
         var info = Directory.Exists(source) ? new DirectoryInfo(source) : (FileSystemInfo)new FileInfo(source);
         if (info.LinkTarget is not null)
         {
             try
             {
-                Links.CopyLink(info, target);
+                LinkCopier(info, target);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
+                if (isTopLevel)
+                {
+                    throw new LinkNotCopiedException(
+                        $"{info.Name} is a link and Windows didn't allow making a copy of it ({exception.Message})");
+                }
+
                 skippedLinks.Add(info.Name);
             }
 
@@ -531,7 +563,8 @@ public sealed class ActionExecutor
     /// <summary>A short, readable reason for the activity log instead of a raw system error dump.</summary>
     public static string PlainWords(Exception exception) => exception switch
     {
-        NoRecycleBinException or RecycleFailedException or SafetyRefusal or ExecutionException => exception.Message,
+        NoRecycleBinException or RecycleFailedException or SafetyRefusal or ExecutionException or LinkNotCopiedException
+            => exception.Message,
         FileNotFoundException or DirectoryNotFoundException => $"{exception.Message} (it's no longer there)",
         UnauthorizedAccessException => $"{exception.Message} (Windows didn't allow it; check the file's permissions)",
         IOException { HResult: SharingViolation or LockViolation } =>

@@ -19,6 +19,11 @@ public sealed class SandboxTrash(string folder) : ITrashProvider
     /// <summary>When set, recycling throws this (and leaves the item alone).</summary>
     public Exception? FailWith { get; set; }
 
+    /// <summary>When set, recycled files are held open, so moving them back out fails (like a file another app opened).</summary>
+    public bool LockTrashedItems { get; set; }
+
+    private readonly List<FileStream> locks = [];
+
     public string Trash(string path)
     {
         if (HasNoRecycleBin)
@@ -26,7 +31,24 @@ public sealed class SandboxTrash(string folder) : ITrashProvider
             throw new NoRecycleBinException(path);
         }
 
-        return FailWith is { } failure ? throw failure : inner.Trash(path);
+        if (FailWith is { } failure)
+        {
+            throw failure;
+        }
+
+        var trashed = inner.Trash(path);
+        if (LockTrashedItems && File.Exists(trashed))
+        {
+            locks.Add(new FileStream(trashed, FileMode.Open, FileAccess.ReadWrite, FileShare.None));
+        }
+
+        return trashed;
+    }
+
+    public void ReleaseLocks()
+    {
+        locks.ForEach(handle => handle.Dispose());
+        locks.Clear();
     }
 }
 
@@ -95,6 +117,7 @@ public abstract class SandboxTest : IDisposable
     {
         if (disposing)
         {
+            Trash.ReleaseLocks();
             Store.Dispose();
             SqliteConnection.ClearAllPools();
         }

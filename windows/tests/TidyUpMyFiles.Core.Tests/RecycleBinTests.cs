@@ -43,9 +43,12 @@ public sealed class RecycleBinTests(ITestOutputHelper output) : SandboxTest
     [InlineData(unchecked((int)0x80070020), "in use")]
     [InlineData(unchecked((int)0x80270021), "didn't allow")]
     [InlineData(unchecked((int)0x80070005), "didn't allow")]
-    [InlineData(unchecked((int)0x80270023), "too long")]
+    [InlineData(unchecked((int)0x8027001D), "too long")]
+    [InlineData(unchecked((int)0x8027001E), "too long")]
     [InlineData(unchecked((int)0x80270038), "too long")]
-    [InlineData(unchecked((int)0x80070002), "no longer there")]
+    [InlineData(unchecked((int)0x80270023), "Couldn't find")]
+    [InlineData(unchecked((int)0x80270024), "Couldn't find")]
+    [InlineData(unchecked((int)0x80070002), "Couldn't find")]
     [InlineData(unchecked((int)0x80270099), "error 0x80270099")]
     public void Failure_PutsShellCodesInPlainWords(int hresult, string expected)
     {

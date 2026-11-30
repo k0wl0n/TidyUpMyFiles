@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using TidyUpMyFiles.Core.AI;
 using TidyUpMyFiles.Core.Engine;
 using TidyUpMyFiles.Core.Model;
 using TidyUpMyFiles.Core.Platform;
@@ -354,7 +355,24 @@ public sealed class Organizer
         }
     }
 
-    // Approve(IReadOnlyList<AISuggestionItem>) — running approved AI suggestions as one "ai" batch — joins here with the AI service.
+    /// <summary>Runs AI suggestions the person approved, as one batch.</summary>
+    public ProcessResult Approve(IReadOnlyList<AISuggestionItem> items)
+    {
+        var result = new ProcessResult();
+        var engine = NewEngine();
+        foreach (var item in items)
+        {
+            if (ReadFacts(item.File, FactNeeds.ForRules([item.Rule])) is not { } facts)
+            {
+                continue;
+            }
+
+            result.BatchId ??= BeginBatch("ai", item.FolderPath);
+            result.Absorb(Executor(engine).Execute([item.Rule], facts, result.BatchId ?? 0));
+        }
+
+        return result;
+    }
 
     private static RuleEngine NewEngine() => new(DateTimeOffset.Now, TimeZoneInfo.Local);
 

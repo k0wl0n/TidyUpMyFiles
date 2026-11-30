@@ -232,8 +232,16 @@ public sealed class AIModel : ObservableObject, IDisposable
         return new EquatableList<string>(member ? others.Append(path) : others);
     }
 
-    private static bool IsLocalAddress(string endpoint) =>
-        endpoint.Contains("localhost", StringComparison.OrdinalIgnoreCase) || endpoint.Contains("127.0.0.1", StringComparison.Ordinal);
+    /// <summary>True only when the address's host is this PC itself (localhost, 127.x.x.x or ::1), never a look-alike name.</summary>
+    public static bool IsLocalAddress(string endpoint)
+    {
+        if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var uri))
+        {
+            return false;
+        }
+
+        return uri.IsLoopback;
+    }
 
     private void Skip(IReadOnlyList<AISuggestionItem> items)
     {

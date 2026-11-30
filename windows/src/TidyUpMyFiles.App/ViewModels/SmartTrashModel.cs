@@ -33,8 +33,8 @@ public sealed class SmartTrashModel : ObservableObject, IDisposable
         model.PropertyChanged += OnModelChanged;
     }
 
-    /// <summary>Asks (title, text); true means go ahead. The view shows a dialog.</summary>
-    public Func<string, string, bool> Confirm { get; set; } = (_, _) => true;
+    /// <summary>Asks (title, text); true means go ahead. Refuses until a view sets it, so nothing is removed unasked.</summary>
+    public Func<string, string, bool> Confirm { get; set; } = (_, _) => false;
 
     public RelayCommand CheckCommand { get; }
 

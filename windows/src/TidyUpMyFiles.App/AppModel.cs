@@ -1550,8 +1550,25 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    /// <summary>Where the rules from before the last import are kept.</summary>
-    public string RulesBackupFile => Path.Combine(Path.GetDirectoryName(options.RulesFile) ?? "", "rules-before-import.yaml");
+    /// <summary>Copies of the rules from before each import, oldest first.</summary>
+    public IReadOnlyList<string> RulesBackups =>
+        Directory.Exists(Path.GetDirectoryName(options.RulesFile))
+            ? [.. Directory.GetFiles(Path.GetDirectoryName(options.RulesFile)!, "rules-before-import-*.yaml").OrderBy(Path.GetFileNameWithoutExtension, StringComparer.Ordinal)]
+            : [];
+
+    /// <summary>A new file name every time, so no earlier backup is ever replaced.</summary>
+    private string NewRulesBackupFile()
+    {
+        var folder = Path.GetDirectoryName(options.RulesFile) ?? "";
+        var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+        var path = Path.Combine(folder, $"rules-before-import-{stamp}.yaml");
+        for (var counter = 2; File.Exists(path); counter++)
+        {
+            path = Path.Combine(folder, $"rules-before-import-{stamp}-{counter}.yaml");
+        }
+
+        return path;
+    }
 
     /// <summary>Adds the file's folders and rules, or replaces everything. Rules keep the mode written in the file.</summary>
     public void ImportRules(bool replace)
@@ -1571,7 +1588,7 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
             var imported = RulesYaml.Decode(File.ReadAllText(path));
             if (!options.ReadOnly)
             {
-                File.WriteAllText(RulesBackupFile, RulesYaml.Encode(config), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                File.WriteAllText(NewRulesBackupFile(), RulesYaml.Encode(config), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             }
 
             if (replace)

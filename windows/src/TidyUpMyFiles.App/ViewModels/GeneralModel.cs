@@ -17,14 +17,16 @@ public sealed class GeneralModel : ObservableObject, IDisposable
 
     private readonly AppModel model;
     private readonly LaunchAtLogin launchAtLogin;
+    private readonly Func<string?> processPath;
     private string stableSecondsText;
     private string rescanMinutesText;
     private string? stableSecondsError;
     private string? rescanMinutesError;
     private string? launchMessage;
 
-    public GeneralModel(AppModel model, LaunchAtLogin launchAtLogin)
+    public GeneralModel(AppModel model, LaunchAtLogin launchAtLogin, Func<string?>? processPath = null)
     {
+        this.processPath = processPath ?? (() => Environment.ProcessPath);
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(launchAtLogin);
         this.model = model;
@@ -38,8 +40,8 @@ public sealed class GeneralModel : ObservableObject, IDisposable
         model.PropertyChanged += OnModelChanged;
     }
 
-    /// <summary>Asked before scripts are switched on; returning false keeps them off.</summary>
-    public Func<bool> ConfirmAllowScripts { get; set; } = () => true;
+    /// <summary>Asked before scripts are switched on; refuses until a view sets it.</summary>
+    public Func<bool> ConfirmAllowScripts { get; set; } = () => false;
 
     public RelayCommand ExportCommand { get; }
 
@@ -153,7 +155,14 @@ public sealed class GeneralModel : ObservableObject, IDisposable
             {
                 if (value)
                 {
-                    launchAtLogin.Enable(Environment.ProcessPath ?? "");
+                    if (processPath() is not { Length: > 0 } executable)
+                    {
+                        LaunchMessage = "Windows did not tell the app where it is installed, so it can't be set to start at sign-in.";
+                        OnChanged();
+                        return;
+                    }
+
+                    launchAtLogin.Enable(executable);
                 }
                 else
                 {

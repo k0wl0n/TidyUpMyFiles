@@ -230,7 +230,7 @@ public sealed class AppModelTests : IDisposable
         OnUi(() => model.ImportRules(exported, replace: true));
 
         Assert.Equal("Shared", OnUi(() => model.Config.Folders.Single().Rules.Single().Name));
-        Assert.True(File.Exists(model.RulesBackupFile));
+        Assert.Single(model.RulesBackups);
         Assert.Equal("Shared", new RulesStore(RulesFile).Load().Folders.Single().Rules.Single().Name);
 
         var broken = Path.Combine(Root, "broken.yaml");
@@ -238,6 +238,61 @@ public sealed class AppModelTests : IDisposable
         OnUi(() => model.ImportRules(broken, replace: true));
         Assert.Equal("Shared", OnUi(() => model.Config.Folders.Single().Rules.Single().Name));
         Assert.Contains("nothing changed", OnUi(() => model.Message), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ImportRules_KeepsEveryBackup()
+    {
+        var model = NewModel();
+        var first = Path.Combine(Root, "first.yaml");
+        var second = Path.Combine(Root, "second.yaml");
+        File.WriteAllText(first, RulesYaml.Encode(new RulesConfig(Folders: [new WatchedFolder(Inbox, Rules: [NamedRule("First")])])));
+        File.WriteAllText(second, RulesYaml.Encode(new RulesConfig(Folders: [new WatchedFolder(Inbox, Rules: [NamedRule("Second")])])));
+        OnUi(() => model.ReplaceConfig(new RulesConfig(Folders: [new WatchedFolder(Inbox, Rules: [NamedRule("Original")])])));
+
+        OnUi(() => model.ImportRules(first, replace: true));
+        OnUi(() => model.ImportRules(second, replace: true));
+
+        var backups = OnUi(() => model.RulesBackups);
+        Assert.Equal(2, backups.Count);
+        Assert.Contains("Original", File.ReadAllText(backups[0]), StringComparison.Ordinal);
+        Assert.Contains("First", File.ReadAllText(backups[1]), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Confirmations_RefuseUntilAViewSetsThem()
+    {
+        var model = NewModel();
+        var general = OnUi(() => new GeneralModel(model, new TidyUpMyFiles.App.Platform.LaunchAtLogin($@"Software\TidyUpMyFilesTests\{Guid.NewGuid()}")));
+        OnUi(() => general.AllowScripts = true);
+        Assert.False(OnUi(() => model.Settings.AllowShellScripts));
+
+        var trash = OnUi(() => new SmartTrashModel(model));
+        Assert.False(trash.Confirm("title", "text"));
+    }
+
+    [Theory]
+    [InlineData("http://localhost:11434", true)]
+    [InlineData("http://127.0.0.1:11434", true)]
+    [InlineData("http://127.5.5.5", true)]
+    [InlineData("http://[::1]:11434", true)]
+    [InlineData("https://localhost.evil.com", false)]
+    [InlineData("https://evil.com/localhost", false)]
+    [InlineData("not an address", false)]
+    public void IsLocalAddress_ComparesTheHostExactly(string endpoint, bool expected) =>
+        Assert.Equal(expected, AIModel.IsLocalAddress(endpoint));
+
+    [Fact]
+    public void LaunchAtLogin_RefusesWhenTheAppPathIsUnknown()
+    {
+        var model = NewModel();
+        var launch = new TidyUpMyFiles.App.Platform.LaunchAtLogin($@"Software\TidyUpMyFilesTests\{Guid.NewGuid()}");
+        var general = OnUi(() => new GeneralModel(model, launch, () => ""));
+
+        OnUi(() => general.LaunchAtLoginEnabled = true);
+
+        Assert.False(launch.IsEnabled);
+        Assert.NotNull(OnUi(() => general.LaunchMessage));
     }
 
     [Fact]

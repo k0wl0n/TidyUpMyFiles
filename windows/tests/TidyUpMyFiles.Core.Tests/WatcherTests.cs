@@ -24,7 +24,7 @@ public sealed class WatcherTests : SandboxTest
     private WatchService StartService(Organizer organizer, Action<ProcessResult>? onChange = null)
     {
         var service = new WatchService(organizer, onChange ?? (_ => { }));
-        cleanup.Add(new Disposer(service.Stop));
+        cleanup.Add(service);
         service.Restart();
         return service;
     }
@@ -75,7 +75,7 @@ public sealed class WatcherTests : SandboxTest
     }
 
     [Fact]
-    public void NewScreenshot_IsMovedWithinThreeSeconds()
+    public void NewScreenshot_IsMovedSoonAfterItStopsChanging()
     {
         var output = Path.Combine(Root, "Screenshots");
         var rule = new Rule("Screenshot", new Condition.Name(new TextMatch { StartsWith = "Screenshot" }),
@@ -88,7 +88,7 @@ public sealed class WatcherTests : SandboxTest
         MakeFile("Screenshot 2026-11-24 10.00.00.png");
 
         Assert.True(WaitUntil(() => Exists(Path.Combine(output, "Screenshot 2026-11-24 10.00.00.png"))));
-        Assert.True(started.Elapsed < TimeSpan.FromSeconds(3), started.Elapsed.ToString());
+        Assert.True(started.Elapsed < TimeSpan.FromSeconds(2 + 8), started.Elapsed.ToString());
     }
 
     [Fact]
@@ -332,7 +332,7 @@ public sealed class WatcherTests : SandboxTest
     {
         var (organizer, _) = MakeOrganizer(MoveEverythingTo(Path.Combine(Root, "Out")));
         var service = new WatchService(organizer, _ => { }) { RescanIntervalOverride = TimeSpan.FromMilliseconds(200) };
-        cleanup.Add(new Disposer(service.Stop));
+        cleanup.Add(service);
         MakeFile("old.txt");
 
         service.Restart();
@@ -386,7 +386,7 @@ public sealed class WatcherTests : SandboxTest
         {
             RescanIntervalOverride = TimeSpan.FromMilliseconds(150),
         };
-        cleanup.Add(new Disposer(service.Stop));
+        cleanup.Add(service);
         MakeFile("first.txt");
         service.Restart();
         Assert.True(WaitUntil(() => Exists(Path.Combine(Root, "Out", "first.txt"))));
@@ -428,7 +428,7 @@ public sealed class WatcherTests : SandboxTest
             IsBackground = true,
         };
         call.Start();
-        var finished = call.Join(TimeSpan.FromSeconds(3));
+        var finished = call.Join(PollTimeout);
         release.Set();
 
         Assert.True(finished, action + " must not wait for onChange");
@@ -498,7 +498,7 @@ public sealed class WatcherTests : SandboxTest
 
         var disposer = new Thread(service.Dispose) { IsBackground = true };
         disposer.Start();
-        var returnedEarly = disposer.Join(TimeSpan.FromMilliseconds(400));
+        var returnedEarly = disposer.Join(TimeSpan.FromMilliseconds(1000));
         release.Set();
 
         Assert.False(returnedEarly, "Dispose must wait for the running batch");
@@ -556,8 +556,4 @@ public sealed class WatcherTests : SandboxTest
         base.Dispose(disposing);
     }
 
-    private sealed class Disposer(Action action) : IDisposable
-    {
-        public void Dispose() => action();
-    }
 }

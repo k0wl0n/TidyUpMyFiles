@@ -108,18 +108,22 @@ public sealed class StorageTests : SandboxTest
         var store = new RulesStore(RulesPath);
         store.Save(ConfigWith(1));
         var versions = Enumerable.Range(1, 40).Select(ConfigWith).ToList();
-        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(1.5));
+        const int MinimumWrites = 100;
+        const int MinimumReads = 100;
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var failures = new System.Collections.Concurrent.ConcurrentBag<string>();
         var reads = 0;
+        var writes = 0;
+        using var firstReadDone = new ManualResetEventSlim();
 
         var reader = Task.Run(() =>
         {
-            while (!stop.IsCancellationRequested)
+            while (!stop.IsCancellationRequested && (Volatile.Read(ref writes) < MinimumWrites || Volatile.Read(ref reads) < MinimumReads))
             {
                 try
                 {
                     var loaded = store.Load();
-                    reads++;
+                    Interlocked.Increment(ref reads);
                     if (!versions.Contains(loaded))
                     {
                         failures.Add($"unexpected content with {loaded.Folders.Count} folders");
@@ -129,19 +133,21 @@ public sealed class StorageTests : SandboxTest
                 {
                     failures.Add(error.Message);
                 }
+
+                firstReadDone.Set();
             }
         });
 
-        var writes = 0;
-        while (!stop.IsCancellationRequested)
+        Assert.True(firstReadDone.Wait(TimeSpan.FromSeconds(15)), "the reader never completed a read");
+        while (!stop.IsCancellationRequested && (writes < MinimumWrites || Volatile.Read(ref reads) < MinimumReads))
         {
             store.Save(versions[writes % versions.Count]);
-            writes++;
+            Interlocked.Increment(ref writes);
         }
 
         await reader;
         Assert.Empty(failures.Distinct());
-        Assert.True(writes > 5 && reads > 5, $"writes {writes}, reads {reads}");
+        Assert.True(writes >= MinimumWrites && reads >= MinimumReads, $"writes {writes}, reads {reads}");
     }
 
     [Fact]

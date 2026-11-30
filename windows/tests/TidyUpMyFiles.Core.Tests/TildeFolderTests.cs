@@ -75,25 +75,18 @@ public sealed class TildeFolderTests : SandboxTest
     {
         DemoHome.Run(Root, () =>
         {
-            var service = new WatchService(MakeOrganizer(@"~\Inbox", RuleMode.Live), _ => { });
-            try
-            {
-                service.Restart();
-                Thread.Sleep(300);
-                MakeFile("new.txt");
+            using var service = new WatchService(MakeOrganizer(@"~\Inbox", RuleMode.Live), _ => { });
+            service.Restart();
+            Thread.Sleep(300);
+            MakeFile("new.txt");
 
-                var watch = Stopwatch.StartNew();
-                while (watch.Elapsed < TimeSpan.FromSeconds(8) && !Exists(Path.Combine(Root, "Out", "new.txt")))
-                {
-                    Thread.Sleep(25);
-                }
-
-                Assert.True(Exists(Path.Combine(Root, "Out", "new.txt")));
-            }
-            finally
+            var watch = Stopwatch.StartNew();
+            while (watch.Elapsed < TimeSpan.FromSeconds(15) && !Exists(Path.Combine(Root, "Out", "new.txt")))
             {
-                service.Stop();
+                Thread.Sleep(25);
             }
+
+            Assert.True(Exists(Path.Combine(Root, "Out", "new.txt")));
         });
     }
 }

@@ -95,6 +95,8 @@ public abstract class SandboxTest : IDisposable
 
     public ActionExecutor Executor(bool shell = false) => new(Store, Guard, Trash, new NoOpener(), allowShellScripts: shell);
 
+    public UndoService Undoer() => new(Store, Trash, Guard);
+
     public ExecutionOutcome Run(Rule rule, string path)
     {
         var batch = Store.BeginBatch("test", Path.GetDirectoryName(path) ?? "");

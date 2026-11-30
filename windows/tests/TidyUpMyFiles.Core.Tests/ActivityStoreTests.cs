@@ -50,12 +50,15 @@ public sealed class ActivityStoreTests : SandboxTest
     }
 
     [Fact]
-    public void CanUndoNeedsDoneAndUndoData()
+    public void CanUndoNeedsDoneOrFailedAndUndoData()
     {
         var batch = Store.BeginBatch("t", "/x");
         Assert.True(Add(batch, undo: MoveBack()).CanUndo);
         Assert.False(Add(batch).CanUndo);
         Assert.False(Add(batch, status: ActivityStatus.Undone, undo: MoveBack()).CanUndo);
+        Assert.False(Add(batch, status: ActivityStatus.Skipped, undo: MoveBack()).CanUndo);
+        Assert.True(Add(batch, status: ActivityStatus.Failed, undo: MoveBack()).CanUndo, "a failed step can leave a displaced item to put back");
+        Assert.False(Add(batch, status: ActivityStatus.Failed).CanUndo);
     }
 
     [Fact]

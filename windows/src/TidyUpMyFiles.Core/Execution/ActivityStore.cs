@@ -115,7 +115,11 @@ public sealed record ActivityRecord
 
     public UndoInfo? Undo { get; init; }
 
-    public bool CanUndo => Status == ActivityStatus.Done && Undo is not null;
+    /// <summary>
+    /// Done steps, and failed steps that still left something to put back (an item moved aside or to the Recycle Bin
+    /// by <c>overwrite</c> or <c>rename_existing</c> before the move itself failed).
+    /// </summary>
+    public bool CanUndo => Status is ActivityStatus.Done or ActivityStatus.Failed && Undo is not null;
 }
 
 public sealed record ActivityQuery
@@ -342,7 +346,8 @@ public sealed class ActivityStore : IDisposable
         Select("SELECT * FROM activities WHERE batch_id = $batch ORDER BY id DESC", ("$batch", batchId));
 
     public ActivityRecord? LastUndoable() =>
-        Select("SELECT * FROM activities WHERE status = 'done' AND undo_json IS NOT NULL ORDER BY id DESC LIMIT 1").FirstOrDefault();
+        Select("SELECT * FROM activities WHERE status IN ('done', 'failed') AND undo_json IS NOT NULL ORDER BY id DESC LIMIT 1")
+            .FirstOrDefault();
 
     /// <summary>The most recent batch that still has something to undo.</summary>
     public long? LastUndoableBatch() => LastUndoable()?.BatchId;

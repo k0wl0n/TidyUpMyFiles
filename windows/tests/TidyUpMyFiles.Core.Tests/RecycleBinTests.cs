@@ -32,9 +32,13 @@ public sealed class RecycleBinTests(ITestOutputHelper output) : SandboxTest
         Assert.Contains(@"\$Recycle.Bin\", recycled, StringComparison.OrdinalIgnoreCase);
         Assert.Equal("recycle me", File.ReadAllText(recycled));
 
-        // Undo works by moving it back; that also keeps the real Recycle Bin clean.
+        // Undo works by moving it back and removing its $I index file; that also keeps the real Recycle Bin clean.
         File.Move(recycled, file);
         Assert.True(File.Exists(file));
+        if (UndoService.RecycleBinIndexFile(recycled) is { } index)
+        {
+            File.Delete(index);
+        }
     }
 
     [Theory]

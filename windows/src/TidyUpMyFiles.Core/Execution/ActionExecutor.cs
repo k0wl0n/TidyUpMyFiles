@@ -119,21 +119,57 @@ public sealed class ActionExecutor
     /// <summary>Runs the steps in order. A failed or skipped step stops the rest of the rule; nothing throws.</summary>
     public ExecutionOutcome Execute(IReadOnlyList<PlannedStep> steps, FileFacts facts, Rule rule, long batchId)
     {
-        var run = new Run(facts, rule, batchId);
-        foreach (var step in steps)
-        {
-            if (Perform(Replanned(step, run.Current), run) != StepEnd.Next)
-            {
-                break;
-            }
-        }
-
+        var (run, _) = RunSteps(steps, facts, rule, batchId);
         return new ExecutionOutcome
         {
             Records = run.Records,
             FinalPath = run.Recycled ? null : run.Current.Path,
             ProducedPaths = run.ProducedPaths,
         };
+    }
+
+    /// <summary>
+    /// Runs matched rules one after another on the same item, each planned from where the previous one left it.
+    /// A skipped step stops only its own rule; a failure or the Recycle Bin stops everything after it.
+    /// </summary>
+    public ExecutionOutcome Execute(IReadOnlyList<Rule> rules, FileFacts facts, long batchId)
+    {
+        var current = facts;
+        List<ActivityRecord> records = [];
+        List<string> producedPaths = [];
+        foreach (var rule in rules)
+        {
+            var (run, end) = RunSteps(engine.Plan(rule, current), current, rule, batchId);
+            records.AddRange(run.Records);
+            producedPaths.AddRange(run.ProducedPaths);
+            if (run.Recycled)
+            {
+                return new ExecutionOutcome { Records = records, FinalPath = null, ProducedPaths = producedPaths };
+            }
+
+            current = run.Current;
+            if (end == StepEnd.StopAll)
+            {
+                break;
+            }
+        }
+
+        return new ExecutionOutcome { Records = records, FinalPath = current.Path, ProducedPaths = producedPaths };
+    }
+
+    private (Run Run, StepEnd End) RunSteps(IReadOnlyList<PlannedStep> steps, FileFacts facts, Rule rule, long batchId)
+    {
+        var run = new Run(facts, rule, batchId);
+        foreach (var step in steps)
+        {
+            var end = Perform(Replanned(step, run.Current), run);
+            if (end != StepEnd.Next)
+            {
+                return (run, end);
+            }
+        }
+
+        return (run, StepEnd.Next);
     }
 
     /// <summary>The previewed step, unless an earlier step left the item somewhere else (say "report 2.pdf").</summary>
@@ -644,7 +680,8 @@ public sealed class ActionExecutor
         return new Resolution.Skip($"No free name for {facts.FileName}");
     }
 
-    private static void MoveItem(string source, string target)
+    /// <summary>Never replaces anything at <paramref name="target"/>: both calls fail when it is taken.</summary>
+    internal static void MoveItem(string source, string target)
     {
         if (!Directory.Exists(source))
         {
@@ -663,7 +700,7 @@ public sealed class ActionExecutor
     }
 
     /// <summary>Goes through a temporary name in the same folder; if the second step fails, the item gets its old name back.</summary>
-    private static void RenameCaseOnly(string source, string target)
+    internal static void RenameCaseOnly(string source, string target)
     {
         var folder = Path.GetDirectoryName(source)!;
         var temporary = Path.Combine(folder, $"{Path.GetFileName(source)}.tidyup-{Guid.NewGuid():N}.tmp");

@@ -3,9 +3,10 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Media;
+using TidyUpMyFiles.App.ViewModels;
+using TidyUpMyFiles.App.Views;
 
 namespace TidyUpMyFiles.App;
 
@@ -14,6 +15,8 @@ public partial class MainWindow : Window
 {
     private readonly AppModel model;
     private readonly IReadOnlyList<SectionItem> sections;
+    private OverviewView? overviewView;
+    private RulesView? rulesView;
 
     public MainWindow(AppModel model)
     {
@@ -24,7 +27,12 @@ public partial class MainWindow : Window
         sections = [.. AppSections.All.Select(section => new SectionItem(section))];
         SectionList.ItemsSource = sections;
         model.PropertyChanged += OnModelChanged;
-        Closed += (_, _) => model.PropertyChanged -= OnModelChanged;
+        Closed += (_, _) =>
+        {
+            model.PropertyChanged -= OnModelChanged;
+            overviewView?.Model.Dispose();
+            rulesView?.Model.Dispose();
+        };
         ShowSection();
         UpdateBadges();
         UpdateProgress();
@@ -55,7 +63,12 @@ public partial class MainWindow : Window
         HeaderGlyph.Text = section.Glyph();
         HeaderTitle.Text = section.Title();
         HeaderSubtitle.Text = section.Subtitle();
-        SectionContent.Content = section == AppSection.Overview ? OverviewSummary() : ComingNext(section);
+        SectionContent.Content = section switch
+        {
+            AppSection.Overview => OverviewScreen,
+            AppSection.Rules => RulesScreen,
+            _ => ComingNext(section),
+        };
     }
 
     private void UpdateBadges()
@@ -78,49 +91,19 @@ public partial class MainWindow : Window
         WorkProgressBar.Value = progress?.Fraction ?? 0;
     }
 
-    /// <summary>The Overview's basic numbers until its full screen arrives.</summary>
-    private static StackPanel OverviewSummary()
-    {
-        var stats = new UniformGrid { Columns = 4 };
-        stats.Children.Add(Stat(nameof(AppModel.TodayCount), "Tidied today", AppSection.Overview));
-        stats.Children.Add(Stat("Previews.Count", "Waiting in preview", AppSection.Preview));
-        stats.Children.Add(Stat(nameof(AppModel.FolderCount), "Folders watched", AppSection.Rules));
-        stats.Children.Add(Stat(nameof(AppModel.RuleCount), "Rules", AppSection.Ai));
-        var panel = new StackPanel();
-        panel.Children.Add(stats);
-        panel.Children.Add(ComingNext(AppSection.Overview));
-        return panel;
-    }
+    /// <summary>The Overview and Rules screens are made once and kept, so the selection survives switching sections.</summary>
+    private OverviewView OverviewScreen => overviewView ??= new OverviewView(new OverviewModel(model));
 
-    private static Border Stat(string path, string label, AppSection tileSection)
+    private RulesView RulesScreen => rulesView ??= new RulesView(new RulesListModel(model));
+
+    /// <summary>Screenshot scenes that open a rule or a folder in Rules.</summary>
+    internal void StageScene(string? scene)
     {
-        var tile = new Border { Width = 36, Height = 36, CornerRadius = new CornerRadius(10), VerticalAlignment = VerticalAlignment.Center };
-        tile.SetResourceReference(Border.BackgroundProperty, tileSection.TileBrushKey());
-        tile.Child = new TextBlock
+        if (scene is "rule-editor" or "rule-live" or "rules-folder")
         {
-            Text = tileSection.Glyph(),
-            FontSize = 16,
-            Foreground = Brushes.White,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        ((TextBlock)tile.Child).SetResourceReference(TextBlock.FontFamilyProperty, "IconFont");
-
-        var value = new TextBlock { FontSize = 26, FontWeight = FontWeights.Bold };
-        value.SetBinding(TextBlock.TextProperty, new Binding(path));
-        value.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
-        var caption = new TextBlock { Text = label, FontSize = 12 };
-        caption.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
-        var text = new StackPanel { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(value);
-        text.Children.Add(caption);
-
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
-        row.Children.Add(tile);
-        row.Children.Add(text);
-        var card = new Border { Child = row, Margin = new Thickness(0, 0, 12, 0) };
-        card.SetResourceReference(StyleProperty, "Card");
-        return card;
+            model.Section = AppSection.Rules;
+            RulesScreen.Model.StageScene(scene, Environment.GetEnvironmentVariable("TIDYUP_SHOT_RULE"));
+        }
     }
 
     /// <summary>Placeholder for screens that are still being built.</summary>

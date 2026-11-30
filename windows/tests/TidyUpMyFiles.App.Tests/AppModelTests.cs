@@ -5,6 +5,7 @@ using TidyUpMyFiles.Core.Execution;
 using TidyUpMyFiles.Core.Model;
 using TidyUpMyFiles.Core.Storage;
 using TidyUpMyFiles.Core.Trash;
+using TidyUpMyFiles.App.ViewModels;
 
 namespace TidyUpMyFiles.App.Tests;
 
@@ -265,6 +266,135 @@ public sealed class AppModelTests : IDisposable
         model.Dispose();
 
         Assert.False(model.WatcherIsRunning);
+    }
+
+    [Fact]
+    public void AddTemplate_AddsInPreviewMode()
+    {
+        var model = NewModel();
+        var template = Templates.All.First(candidate => candidate.Id == "pdf");
+        var card = OnUi(() => new TemplateCardModel(model, template, target: Inbox));
+
+        OnUi(card.Add);
+
+        var added = OnUi(() => model.Config.Folders.Single().Rules.Single());
+        Assert.Equal(RuleMode.Preview, added.Mode);
+        Assert.Equal("pdf", added.TemplateId);
+        Assert.True(OnUi(() => card.AddedHere));
+        Assert.True(WaitUntil(() => File.Exists(RulesFile) && new RulesStore(RulesFile).Load().Folders[0].Rules.Count == 1));
+        Assert.Equal(RuleMode.Preview, new RulesStore(RulesFile).Load().Folders[0].Rules[0].Mode);
+    }
+
+    [Fact]
+    public void EditRule_SavesToRulesYaml()
+    {
+        var model = NewModel();
+        var rules = OnUi(() => new RulesListModel(model));
+        var folderId = OnUi(() => model.Config.Folders[0].Id);
+
+        OnUi(() =>
+        {
+            rules.SelectFolder(folderId);
+            rules.AddRule();
+            var editor = rules.Editor!;
+            editor.Name = "Invoices";
+            editor.IsLive = true;
+            var group = (GroupConditionModel)editor.Condition.Node;
+            var leaf = (LeafConditionModel)group.Children.Single();
+            leaf.Type = LeafType.Name;
+            var text = (TextFieldsModel)leaf.Fields;
+            text.Operator = TextOperator.StartsWith;
+            text.Value = "Invoice";
+            var move = (DestinationFieldsModel)editor.Actions.Items.Single().Fields;
+            move.Destination = "~/Documents/Invoices";
+        });
+
+        Assert.True(WaitUntil(() => new RulesStore(RulesFile).Load().Folders[0].Rules is [{ Name: "Invoices" } rule]
+            && rule.Actions[0] is RuleAction.Move { Destination: "~/Documents/Invoices" }), "the edit reaches rules.yaml");
+        var saved = new RulesStore(RulesFile).Load().Folders[0].Rules[0];
+        Assert.Equal(RuleMode.Live, saved.Mode);
+        Assert.Equal(new Condition.All([new Condition.Name(new TextMatch { StartsWith = "Invoice" })]), saved.Condition);
+    }
+
+    [Fact]
+    public void ReorderRules_KeepsOrderInFile()
+    {
+        new RulesStore(RulesFile).Save(new RulesConfig(Folders:
+            [new WatchedFolder(Inbox, Rules: [NamedRule("A"), NamedRule("B"), NamedRule("C")])]));
+        var model = NewModel();
+        var rules = OnUi(() => new RulesListModel(model));
+        var folder = OnUi(() => model.Config.Folders[0]);
+
+        OnUi(() =>
+        {
+            rules.SelectRule(folder.Id, folder.Rules[2].Id);
+            rules.MoveSelected(-1);
+            rules.MoveSelected(-1);
+            rules.MoveSelected(-1);
+        });
+
+        Assert.True(WaitUntil(() => string.Concat(new RulesStore(RulesFile).Load().Folders[0].Rules.Select(rule => rule.Name)) == "CAB"),
+            "the new order reaches rules.yaml");
+        Assert.Equal(folder.Rules[2].Id, OnUi(() => rules.Editor?.RuleId));
+    }
+
+    [Fact]
+    public void EditRule_RefusedDestinationIsNotSaved()
+    {
+        var model = NewModel();
+        var rules = OnUi(() => new RulesListModel(model));
+        var folderId = OnUi(() => model.Config.Folders[0].Id);
+        var offLimits = Path.Combine(Root, "AppData", "Roaming");
+
+        var error = OnUi(() =>
+        {
+            rules.SelectFolder(folderId);
+            rules.AddRule();
+            var move = (DestinationFieldsModel)rules.Editor!.Actions.Items.Single().Fields;
+            move.Destination = offLimits;
+            return move.Error;
+        });
+
+        Assert.Equal(AppModel.OffLimitsMessage, error);
+        OnUi(model.SaveConfigNow);
+        var saved = new RulesStore(RulesFile).Load().Folders[0].Rules.Single();
+        Assert.Equal("~/Pictures", ((RuleAction.Move)saved.Actions[0]).Destination);
+    }
+
+    [Fact]
+    public void RemoveSelected_RemovesTheRuleAndSelectsItsFolder()
+    {
+        new RulesStore(RulesFile).Save(new RulesConfig(Folders: [new WatchedFolder(Inbox, Rules: [NamedRule("A"), NamedRule("B")])]));
+        var model = NewModel();
+        var rules = OnUi(() => new RulesListModel(model));
+        var folder = OnUi(() => model.Config.Folders[0]);
+
+        OnUi(() =>
+        {
+            rules.SelectRule(folder.Id, folder.Rules[0].Id);
+            rules.RemoveSelected();
+        });
+
+        Assert.Equal(["B"], OnUi(() => model.Config.Folders[0].Rules.Select(rule => rule.Name).ToArray()));
+        Assert.NotNull(OnUi(() => rules.FolderDetail));
+        Assert.Null(OnUi(() => rules.Editor));
+    }
+
+    [Fact]
+    public void Overview_OneButtonFollowsTheStage()
+    {
+        var model = NewModel();
+        using var overview = OnUi(() => new OverviewModel(model));
+
+        Assert.Equal(OverviewStage.Scan, OnUi(() => overview.Stage));
+        Assert.Equal("Scan", OnUi(() => overview.OrbTitle));
+
+        OnUi(() => model.Config = model.Config with { Folders = [] });
+        Assert.Equal(OverviewStage.Setup, OnUi(() => overview.Stage));
+        Assert.Equal("Let's set up your first folder.", OnUi(() => overview.Headline));
+
+        OnUi(() => overview.OrbCommand.Execute(null));
+        Assert.Equal(0, OnUi(() => model.MissingRecommendedCount));
     }
 
     public void Dispose()

@@ -88,6 +88,8 @@ macos/scripts/render-homebrew.sh    Homebrew formula and cask for a release
   `rule-editor`, `rules-folder`, `report`, `menu`, `ai-suggestions`, `preview-folded`.
 - The Windows app takes the same switch and variables: `TidyUpMyFiles.exe --screenshot shot.png`. It exits
   with 1 instead of saving an empty picture when Windows draws nothing (a locked or disconnected session).
+  Its scenes so far: `rule-editor` (`TIDYUP_SHOT_RULE` picks the rule), `rule-live`, `rules-folder`, `report`,
+  `ai-suggestions` and `tidy-explained`.
 - `TIDYUP_DEMO_HOME` and `TIDYUP_HOME`: see [CLI.md](CLI.md#environment).
 - AI agents connect through `tidyup mcp`: see [MCP.md](MCP.md). Rule changes they make are saved to
   `rules.yaml`, and the running app reloads the file when it changes outside the app.

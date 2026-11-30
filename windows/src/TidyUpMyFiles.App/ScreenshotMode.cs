@@ -45,6 +45,7 @@ internal sealed class ScreenshotMode(string path)
             Left = -20000,
             Top = -20000,
         };
+        window.StageScene(Scene);
         window.Show();
 
         var delay = 2.0;

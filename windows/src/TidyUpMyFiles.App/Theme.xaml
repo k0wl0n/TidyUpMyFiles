@@ -59,6 +59,20 @@
         <GradientStop Color="#667399" Offset="1" />
     </LinearGradientBrush>
 
+    <!-- Ready-made rule icons that have no section colour of their own. -->
+    <LinearGradientBrush x:Key="TemplateVideosBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#FF5973" Offset="0" />
+        <GradientStop Color="#AF52DE" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="TemplateAudioBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#E6409A" Offset="0" />
+        <GradientStop Color="#FF8C4D" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="TemplateEbooksBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#8C6640" Offset="0" />
+        <GradientStop Color="#D99A4D" Offset="1" />
+    </LinearGradientBrush>
+
     <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
 
     <!-- Card used for every panel. -->

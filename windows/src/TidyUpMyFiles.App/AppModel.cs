@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Windows.Threading;
 using Microsoft.Win32;
+using TidyUpMyFiles.App.ViewModels;
 using TidyUpMyFiles.Core.AI;
 using TidyUpMyFiles.Core.Engine;
 using TidyUpMyFiles.Core.Execution;
@@ -74,7 +75,8 @@ public sealed record MessageAction(string Title, MessageActionKind Kind, IReadOn
 /// </summary>
 public sealed class AppModel : INotifyPropertyChanged, IDisposable
 {
-    private const string OffLimitsMessage =
+    /// <summary>Shown when a folder picked or typed in is one TidyUpMyFiles never touches.</summary>
+    public const string OffLimitsMessage =
         "TidyUpMyFiles never touches system folders, AppData, .git folders or program folders.";
 
     private static readonly TimeSpan SaveDelay = TimeSpan.FromMilliseconds(700);
@@ -1519,6 +1521,9 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
     private bool IsAllowedFolder(string path) =>
         (Organizer?.Guardrail ?? new SafetyGuard()).IsAllowed(PathTools.ExpandTilde(path));
 
+    /// <summary>Null when the folder (stored text such as <c>~/Pictures</c>) may be used, otherwise the plain reason.</summary>
+    public string? FolderRefusal(string path) => IsAllowedFolder(path) ? null : OffLimitsMessage;
+
     /// <summary>Adds a ready-made rule to <paramref name="folderPath"/> (or the template's own folder).</summary>
     public void Install(Template template, string? folderPath = null)
     {
@@ -1545,9 +1550,12 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
         [.. config.Folders.Where(folder => Templates.IsInstalled(template, config, folder.Path))];
 
     /// <summary>Asks for a folder (not yet watched is fine) and returns it, or null when cancelled or not allowed.</summary>
-    public string? PickFolderForRules()
+    public string? PickFolderForRules() => PickAllowedFolder("~");
+
+    /// <summary>The folder picker for editors: an off-limits folder is refused with a message, and null comes back.</summary>
+    public string? PickAllowedFolder(string startingAt)
     {
-        if (ChooseFolder("~") is not { } path)
+        if (ChooseFolder(startingAt) is not { } path)
         {
             return null;
         }
@@ -1610,16 +1618,17 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
         Message = $"Turned on {changed} recommended rule(s). Every step is logged and can be undone.";
     }
 
-    /// <summary>A folder picker; the result is shown with <c>~</c> for the home folder.</summary>
+    /// <summary>A folder picker; the result is stored the way the Mac app stores it (<c>~/Pictures</c>).</summary>
     public static string? ChooseFolder(string startingAt, string? buttonText = null)
     {
-        var dialog = new OpenFolderDialog { InitialDirectory = PathTools.ExpandTilde(startingAt) };
+        var start = PathTools.ExpandTilde(startingAt);
+        var dialog = new OpenFolderDialog { InitialDirectory = Directory.Exists(start) ? start : PathTools.HomeDirectory };
         if (buttonText is not null)
         {
             dialog.Title = buttonText;
         }
 
-        return dialog.ShowDialog() == true ? RuleEngine.Abbreviate(dialog.FolderName) : null;
+        return dialog.ShowDialog() == true ? FolderPaths.Stored(dialog.FolderName) : null;
     }
 
     private int IndexOfFolder(Func<WatchedFolder, bool> match)

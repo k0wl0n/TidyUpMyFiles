@@ -6,7 +6,6 @@ using System.Security.Principal;
 using System.Text;
 using System.ComponentModel;
 using System.Windows;
-using System.Windows.Interop;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using TidyUpMyFiles.Core.Storage;
@@ -22,9 +21,7 @@ public partial class App : Application
     private MainWindow? window;
     private bool quitting;
     private bool closedDown;
-    private bool blockingShutdown;
-
-    private const string ShutdownBlockReason = "TidyUpMyFiles is finishing a step so it can be undone";
+    private ShutdownBlocker? shutdownBlocker;
 
     /// <summary><c>TIDYUP_APPEARANCE=light|dark</c> forces that look (for screenshots); otherwise the system's.</summary>
     private static bool? ForcedDark => Environment.GetEnvironmentVariable("TIDYUP_APPEARANCE") switch
@@ -81,9 +78,22 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
-        CloseDown();
-        singleInstance?.Dispose();
-        base.OnExit(e);
+        // Each step runs even if an earlier one fails.
+        try
+        {
+            CloseDown();
+        }
+        finally
+        {
+            try
+            {
+                singleInstance?.Dispose();
+            }
+            finally
+            {
+                base.OnExit(e);
+            }
+        }
     }
 
     /// <summary>
@@ -104,9 +114,15 @@ public partial class App : Application
             model.PropertyChanged -= OnModelChanged;
         }
 
-        tray?.Dispose();
-        model?.Dispose();
-        SetShutdownBlock(false);
+        try
+        {
+            tray?.Dispose();
+        }
+        finally
+        {
+            model?.Dispose();
+            shutdownBlocker?.Set(false);
+        }
     }
 
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e) => CloseDown();
@@ -114,27 +130,11 @@ public partial class App : Application
     /// <summary>A crash on a background thread: the model's close is safe on any thread; the tray icon goes with the process.</summary>
     private void OnUnhandledException(object sender, UnhandledExceptionEventArgs e) => model?.Dispose();
 
-    /// <summary>While a step runs, Windows shows why TidyUpMyFiles asks sign-out or shutdown to wait.</summary>
     private void OnModelChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(AppModel.ShowsWork) && model is not null)
         {
-            SetShutdownBlock(model.ShowsWork);
-        }
-    }
-
-    private void SetShutdownBlock(bool block)
-    {
-        if (block == blockingShutdown || window is null)
-        {
-            return;
-        }
-
-        var handle = new WindowInteropHelper(window).EnsureHandle();
-        blockingShutdown = block && SessionNativeMethods.ShutdownBlockReasonCreate(handle, ShutdownBlockReason);
-        if (!block)
-        {
-            SessionNativeMethods.ShutdownBlockReasonDestroy(handle);
+            shutdownBlocker?.Set(model.ShowsWork);
         }
     }
 
@@ -148,6 +148,7 @@ public partial class App : Application
         if (window is null)
         {
             window = new MainWindow(model);
+            shutdownBlocker = new ShutdownBlocker(window);
             window.Closing += (_, args) =>
             {
                 // Closing the window keeps TidyUpMyFiles tidying in the background (the tray icon stays).
@@ -171,6 +172,8 @@ public partial class App : Application
     private void Quit()
     {
         quitting = true;
+        // Release while the window still has its handle; the ordered close in OnExit waits for the step anyway.
+        shutdownBlocker?.Set(false);
         window?.Close();
         Shutdown(0);
     }
@@ -196,17 +199,6 @@ public partial class App : Application
             Dispatcher.BeginInvoke(ApplyTheme);
         }
     }
-}
-
-internal static class SessionNativeMethods
-{
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool ShutdownBlockReasonCreate(IntPtr window, string reason);
-
-    [DllImport("user32.dll", ExactSpelling = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool ShutdownBlockReasonDestroy(IntPtr window);
 }
 
 /// <summary>

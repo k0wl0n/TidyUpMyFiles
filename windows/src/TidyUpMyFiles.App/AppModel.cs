@@ -101,6 +101,9 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
 
     /// <summary>The text of rules.yaml as the app last read or wrote it; anything else was changed outside the app.</summary>
     private string? rulesFileText;
+
+    /// <summary>An unreadable rules.yaml already copied aside, so a retried save doesn't copy it again.</summary>
+    private string? keptUnreadableText;
     private bool reloadingFromDisk;
     private bool operationCancelled;
     private Task runningOperation = Task.CompletedTask;
@@ -495,7 +498,7 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
     /// </summary>
     private string? KeepUnreadableRulesFile()
     {
-        if (ReadRulesText() is not { } text || text == rulesFileText)
+        if (ReadRulesText() is not { } text || text == rulesFileText || text == keptUnreadableText)
         {
             return null;
         }
@@ -510,6 +513,7 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
             var folder = Path.GetDirectoryName(Path.GetFullPath(rulesStore.FilePath)) ?? "";
             var name = $"rules.unreadable-{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}.yaml";
             File.WriteAllText(Path.Combine(folder, name), text, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            keptUnreadableText = text;
             return name;
         }
     }
@@ -710,7 +714,24 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
+            // Still unsaved: closing the app tries again, and keeps the edits in a file of their own if that fails too.
+            savePending = true;
             Message = $"Could not save rules: {error.Message}";
+        }
+    }
+
+    /// <summary>Last resort at exit: the in-app rules go to <c>rules.unsaved-&lt;time&gt;.yaml</c> next to rules.yaml.</summary>
+    private void KeepUnsavedRules()
+    {
+        try
+        {
+            var folder = Path.GetDirectoryName(Path.GetFullPath(rulesStore.FilePath)) ?? "";
+            var name = $"rules.unsaved-{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}.yaml";
+            File.WriteAllText(Path.Combine(folder, name), RulesYaml.Encode(config), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // Nowhere left to write; the app is closing.
         }
     }
 
@@ -1637,6 +1658,10 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
         if (savePending)
         {
             SaveConfigNow();
+            if (savePending)
+            {
+                KeepUnsavedRules();
+            }
         }
 
         disposed = true;

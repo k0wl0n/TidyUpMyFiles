@@ -223,6 +223,36 @@ public sealed class AppModelTests : IDisposable
     }
 
     [Fact]
+    public void AppModel_RetriesAFailedSaveWhenClosing()
+    {
+        var model = NewModel();
+        using (new FileStream(RulesFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            OnUi(() => model.ReplaceConfig(new RulesConfig(Folders: [new WatchedFolder(Inbox, Rules: [NamedRule("Mine")])])));
+            Assert.StartsWith("Could not save rules", OnUi(() => model.Message), StringComparison.Ordinal);
+        }
+
+        model.Dispose();
+
+        Assert.Equal("Mine", new RulesStore(RulesFile).Load().Folders[0].Rules[0].Name);
+    }
+
+    [Fact]
+    public void AppModel_KeepsUnsavedEditsInAFileWhenTheLastSaveFails()
+    {
+        var model = NewModel();
+        using (new FileStream(RulesFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            OnUi(() => model.ReplaceConfig(new RulesConfig(Folders: [new WatchedFolder(Inbox, Rules: [NamedRule("Mine")])])));
+            model.Dispose();
+        }
+
+        var unsaved = Assert.Single(Directory.GetFiles(Root, "rules.unsaved-*.yaml"));
+        Assert.Equal("Mine", new RulesStore(unsaved).Load().Folders[0].Rules[0].Name);
+        Assert.Empty(new RulesStore(RulesFile).Load().Folders[0].Rules);
+    }
+
+    [Fact]
     public void AppModel_DisposeIsSafeToCallTwiceAndFromTwoThreads()
     {
         var model = NewModel();

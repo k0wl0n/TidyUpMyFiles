@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Formats.Tar;
 using System.IO.Compression;
 using TidyUpMyFiles.Core.Engine;
@@ -511,5 +512,164 @@ public sealed class MoreActionsTests : SandboxTest
         Assert.Equal(1L << 30, ExtractLimits.For(10).MaxBytes);
         Assert.Equal(100L * 50_000_000, ExtractLimits.For(50_000_000).MaxBytes);
         Assert.Equal(ExtractLimits.MaxBytesCeiling, ExtractLimits.For(1L << 30).MaxBytes);
+    }
+
+    // Scripts must never hold up the run for longer than their time limit.
+
+    [Fact]
+    public void PowerShellRunner_DoesNotWaitForAppsTheScriptLeftRunning()
+    {
+        var file = MakeFile("a.txt");
+        var watch = Stopwatch.StartNew();
+
+        var (exitCode, _) = PowerShellRunner.Run(
+            // The background apps start in another folder, so they don't keep the sandbox in use after the test.
+            "Set-Location $env:SystemRoot\ncmd /c start /b ping -n 15 127.0.0.1\nStart-Process -NoNewWindow ping -ArgumentList '-n','15','127.0.0.1'\nWrite-Output started",
+            file, TimeSpan.FromSeconds(30));
+
+        Assert.Equal(0, exitCode);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"took {watch.Elapsed}");
+    }
+
+    [Fact]
+    public void PowerShellRunner_TimeoutStopsTheScriptAndWhatItStarted()
+    {
+        var file = MakeFile("a.txt");
+        var marker = Path.Combine(Root, "late.txt");
+        var script = "Start-Process -NoNewWindow powershell -ArgumentList '-NoProfile','-Command',"
+            + $"'Start-Sleep 5; Set-Content -Path ''{marker}'' -Value late'\nStart-Sleep 60";
+        var watch = Stopwatch.StartNew();
+
+        Assert.Throws<ExecutionException>(() => PowerShellRunner.Run(script, file, TimeSpan.FromSeconds(2)));
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(8), $"took {watch.Elapsed}");
+        Thread.Sleep(TimeSpan.FromSeconds(9) - watch.Elapsed);
+        Assert.False(File.Exists(marker), "the background app the script started was stopped too");
+    }
+
+    [Fact]
+    public void Shell_TooLong_IsFailedWithinTheTimeout()
+    {
+        var file = MakeFile("a.txt");
+        var executor = new ActionExecutor(Store, Guard, Trash, new NoOpener(), allowShellScripts: true)
+        {
+            ScriptTimeout = TimeSpan.FromSeconds(2),
+        };
+        var watch = Stopwatch.StartNew();
+
+        var outcome = RunWith(executor, Rule("Script", new RuleAction.Shell("cmd /c start /b ping -n 30 127.0.0.1\nStart-Sleep 60")), file);
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(8), $"took {watch.Elapsed}");
+        var record = Assert.Single(outcome.Records);
+        Assert.Equal(ActivityStatus.Failed, record.Status);
+        Assert.Contains("stopped after 2 seconds", record.Message, StringComparison.Ordinal);
+    }
+
+    // Something that appears at the target while a step runs is never merged into or sent to the Recycle Bin.
+
+    private ExecutionOutcome RunWhileSomeoneTakesTheTarget(Rule rule, string path, Action<string> takeTarget) =>
+        RunWith(new ActionExecutor(Store, Guard, Trash, new NoOpener(), allowShellScripts: false) { AfterResolve = takeTarget },
+            rule, path);
+
+    private void AssertLeftAlone(ExecutionOutcome outcome)
+    {
+        var record = Assert.Single(outcome.Records);
+        Assert.Equal(ActivityStatus.Failed, record.Status);
+        Assert.Null(record.Undo);
+        Assert.Contains("left alone", record.Message, StringComparison.Ordinal);
+
+        // Only the step's own unfinished temporary file may go to the Recycle Bin, never the item that took the name.
+        var recycled = Directory.Exists(Trash.Folder) ? Directory.GetFileSystemEntries(Trash.Folder) : [];
+        Assert.All(recycled, path => Assert.StartsWith("~tidyup-", Path.GetFileName(path), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Extract_TargetTakenAfterResolve_IsLeftAlone()
+    {
+        var zip = MakeZip(Path.Combine(Inbox, "Pack.zip"), ("a.txt", "ours"));
+
+        var outcome = RunWhileSomeoneTakesTheTarget(Rule("Unzip", new RuleAction.Extract("", ConflictPolicy.Rename)), zip,
+            target => MakeFile("theirs.txt", target, "theirs"));
+
+        AssertLeftAlone(outcome);
+        var folder = Path.Combine(Inbox, "Pack");
+        Assert.Equal(["theirs.txt"], Directory.GetFileSystemEntries(folder).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public void Alias_TargetTakenAfterResolve_IsLeftAlone()
+    {
+        var file = MakeFile("plan.pdf");
+        var folder = Path.Combine(Root, "Shortcuts");
+
+        var outcome = RunWhileSomeoneTakesTheTarget(Rule("Alias", new RuleAction.MakeAlias(folder)), file,
+            target => File.WriteAllText(target, "theirs"));
+
+        AssertLeftAlone(outcome);
+        Assert.Equal("theirs", Read(Path.Combine(folder, "plan.pdf alias.lnk")));
+    }
+
+    [Fact]
+    public void Archive_TargetTakenAfterResolve_IsLeftAlone()
+    {
+        var file = MakeFile("notes.txt");
+
+        var outcome = RunWhileSomeoneTakesTheTarget(Rule("Zip", new RuleAction.Archive("", ConflictPolicy.Rename)), file,
+            target => File.WriteAllText(target, "theirs"));
+
+        AssertLeftAlone(outcome);
+        Assert.Equal("theirs", Read(Path.Combine(Inbox, "notes.txt.zip")));
+        Assert.Equal(["notes.txt", "notes.txt.zip"], Directory.GetFiles(Inbox).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void CopyFolder_TargetTakenAfterResolve_IsNotMergedInto()
+    {
+        var folder = Path.Combine(Inbox, "Project");
+        MakeFile("a.txt", folder, "ours");
+        var backup = Path.Combine(Root, "Backup");
+
+        var outcome = RunWhileSomeoneTakesTheTarget(
+            Rule("Backup", new RuleAction.Copy(backup, CreateFolders: true, ConflictPolicy.Rename)), folder,
+            target => MakeFile("theirs.txt", target, "theirs"));
+
+        AssertLeftAlone(outcome);
+        Assert.Equal(["theirs.txt"], Directory.GetFileSystemEntries(Path.Combine(backup, "Project")).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public void CopyFile_TargetTakenAfterResolve_IsLeftAlone()
+    {
+        var file = MakeFile("a.txt", contents: "ours");
+        var backup = Path.Combine(Root, "Backup");
+
+        var outcome = RunWhileSomeoneTakesTheTarget(
+            Rule("Backup", new RuleAction.Copy(backup, CreateFolders: true, ConflictPolicy.Rename)), file,
+            target => File.WriteAllText(target, "theirs"));
+
+        AssertLeftAlone(outcome);
+        Assert.Equal("theirs", Read(Path.Combine(backup, "a.txt")));
+    }
+
+    // Only real links are left out of a zip; other reparse points (OneDrive placeholders, dedup) are ordinary items.
+
+    [Fact]
+    public void Archiver_IsLink_OnlyForSymbolicLinksAndJunctions()
+    {
+        var file = MakeFile("a.txt");
+        var folder = Path.Combine(Inbox, "Folder");
+        Directory.CreateDirectory(folder);
+        var junction = Path.Combine(Inbox, "Junction");
+        Links.CreateJunction(junction, folder);
+        try
+        {
+            Assert.False(Archiver.IsLink(new FileInfo(file)));
+            Assert.False(Archiver.IsLink(new DirectoryInfo(folder)));
+            Assert.True(Archiver.IsLink(new DirectoryInfo(junction)));
+        }
+        finally
+        {
+            Directory.Delete(junction);
+        }
     }
 }

@@ -1,12 +1,21 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text;
+using Microsoft.Win32.SafeHandles;
 using TidyUpMyFiles.Core.Execution;
 
 namespace TidyUpMyFiles.Core.Platform;
 
-/// <summary>Runs a rule's <c>shell</c> script with PowerShell, hidden, with the item's path in <c>$env:TIDYUP_FILE</c>.</summary>
+/// <summary>
+/// Runs a rule's <c>shell</c> script with PowerShell, hidden, with the item's path in <c>$env:TIDYUP_FILE</c>.
+/// The run never takes much longer than the time limit: apps the script leaves running in the background are not
+/// waited for, and when the limit is reached the script and everything it started are stopped.
+/// </summary>
 public static class PowerShellRunner
 {
+    /// <summary>How long to keep reading output after the script ended or was stopped.</summary>
+    private static readonly TimeSpan OutputGrace = TimeSpan.FromSeconds(2);
+
     /// <summary>Kept from the end of a long output, so a chatty script can't fill the memory.</summary>
     private const int MaxKeptOutput = 16_000;
 
@@ -38,10 +47,18 @@ public static class PowerShellRunner
         start.Environment["TIDYUP_FILE"] = filePath;
 
         var output = new StringBuilder();
+        // Nothing to dispose here, because a late end-of-stream event may still arrive after this method returns.
+        var endedStreams = 0;
+        var bothStreamsEnded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         void Collect(object sender, DataReceivedEventArgs line)
         {
             if (line.Data is null)
             {
+                if (Interlocked.Increment(ref endedStreams) == 2)
+                {
+                    bothStreamsEnded.TrySetResult();
+                }
+
                 return;
             }
 
@@ -55,22 +72,40 @@ public static class PowerShellRunner
             }
         }
 
+        // Everything the script starts joins this job, so the time limit can stop all of it, including apps whose
+        // parent already ended. The job has no kill-on-close: when the script ends on time, apps it opened on purpose
+        // (say Notepad) keep running.
+        using var job = NativeMethods.CreateJobObjectW(IntPtr.Zero, null);
         using var process = new Process { StartInfo = start };
         process.OutputDataReceived += Collect;
         process.ErrorDataReceived += Collect;
         process.Start();
+        var inJob = !job.IsInvalid && NativeMethods.AssignProcessToJobObject(job, process.Handle);
         process.StandardInput.Close();
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
-        if (!process.WaitForExit(timeout))
+
+        // With a time limit, WaitForExit doesn't wait for the end of the output.
+        var finished = process.WaitForExit(timeout);
+        if (!finished)
         {
-            process.Kill(entireProcessTree: true);
-            process.WaitForExit();
+            if (!inJob || !NativeMethods.TerminateJobObject(job, 1))
+            {
+                process.Kill(entireProcessTree: true);
+            }
+
+            process.WaitForExit(OutputGrace);
+        }
+
+        // An app the script left running holds a copy of the output pipes open, so the end of the output may never come.
+        bothStreamsEnded.Task.Wait(OutputGrace);
+        process.CancelOutputRead();
+        process.CancelErrorRead();
+        if (!finished)
+        {
             throw new ExecutionException($"The script was stopped after {timeout.TotalSeconds:0} seconds");
         }
 
-        // The overload without a timeout also waits until the redirected output has been read to the end.
-        process.WaitForExit();
         lock (output)
         {
             return (process.ExitCode, output.ToString().Trim());
@@ -97,5 +132,33 @@ public static class PowerShellRunner
         }
 
         return Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+    }
+
+    private sealed class JobHandle : SafeHandleZeroOrMinusOneIsInvalid
+    {
+        public JobHandle()
+            : base(ownsHandle: true)
+        {
+        }
+
+        protected override bool ReleaseHandle() => NativeMethods.CloseHandle(handle);
+    }
+
+    private static class NativeMethods
+    {
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+        public static extern JobHandle CreateJobObjectW(IntPtr security, string? name);
+
+        [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool AssignProcessToJobObject(JobHandle job, IntPtr process);
+
+        [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool TerminateJobObject(JobHandle job, uint exitCode);
+
+        [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool CloseHandle(IntPtr handle);
     }
 }

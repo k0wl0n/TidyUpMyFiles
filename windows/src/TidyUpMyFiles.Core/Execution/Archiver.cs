@@ -1,5 +1,6 @@
 using System.Formats.Tar;
 using System.IO.Compression;
+using TidyUpMyFiles.Core.Platform;
 
 namespace TidyUpMyFiles.Core.Execution;
 
@@ -37,6 +38,12 @@ internal static class Archiver
             "COM¹", "COM²", "COM³", "LPT¹", "LPT²", "LPT³"],
         StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Symbolic links and junctions only. Other reparse points (OneDrive placeholders, deduplicated files) are
+    /// ordinary items and get zipped.
+    /// </summary>
+    internal static bool IsLink(FileSystemInfo item) => item.LinkTarget is not null;
+
     public static bool CanExtract(string path) =>
         ExtractableExtensions.Any(extension => path.EndsWith(extension, StringComparison.OrdinalIgnoreCase));
 
@@ -46,10 +53,10 @@ internal static class Archiver
     /// an unfinished one goes to the Recycle Bin.
     /// </summary>
     /// <returns>Notes for the activity log.</returns>
-    public static IReadOnlyList<string> Zip(string source, string target, ITrashProvider trash)
+    public static IReadOnlyList<string> Zip(string source, string target, ITrashProvider trash, TargetClaim claim)
     {
         var sourceInfo = Directory.Exists(source) ? new DirectoryInfo(source) : (FileSystemInfo)new FileInfo(source);
-        if (sourceInfo.LinkTarget is not null)
+        if (IsLink(sourceInfo))
         {
             throw new ExecutionException($"{sourceInfo.Name} is a link; zip the item it points to instead");
         }
@@ -71,7 +78,16 @@ internal static class Archiver
                 }
             }
 
-            File.Move(temporary, target, overwrite: false);
+            try
+            {
+                File.Move(temporary, target, overwrite: false);
+            }
+            catch (IOException exception) when (NewItems.IsAlreadyThere(exception))
+            {
+                throw new TargetTakenException(target);
+            }
+
+            claim.MarkCreated();
         }
         catch (Exception failure) when (File.Exists(temporary))
         {
@@ -92,7 +108,7 @@ internal static class Archiver
         foreach (var child in children)
         {
             var childName = $"{entryName}/{child.Name}";
-            if (child.LinkTarget is not null || child.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            if (IsLink(child))
             {
                 linksLeftOut.Add(childName);
             }
@@ -113,16 +129,12 @@ internal static class Archiver
     /// problem it throws and the caller sends the unfinished folder to the Recycle Bin.
     /// </summary>
     /// <returns>Notes for the activity log.</returns>
-    public static IReadOnlyList<string> Extract(string archive, string folder, ExtractLimits limits)
+    public static IReadOnlyList<string> Extract(string archive, string folder, ExtractLimits limits, TargetClaim claim)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(folder)!);
-        if (File.Exists(folder) || Directory.Exists(folder))
-        {
-            throw new ExecutionException($"{Path.GetFileName(folder)} already exists");
-        }
-
         var unpacking = new Unpacking(archive, Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)), limits);
-        Directory.CreateDirectory(unpacking.Folder);
+        NewItems.CreateFolder(unpacking.Folder);
+        claim.MarkCreated();
         if (archive.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
         {
             ExtractZip(unpacking);

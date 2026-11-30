@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
+using TidyUpMyFiles.Core.Execution;
 
 namespace TidyUpMyFiles.Core.Platform;
 
@@ -13,13 +14,23 @@ public static class ShellLinks
     private static readonly Guid ShellLinkClassId = new("00021401-0000-0000-C000-000000000046");
 
     /// <summary>Makes a shortcut at <paramref name="linkPath"/> that opens <paramref name="targetPath"/>. Never replaces anything.</summary>
-    public static void Create(string linkPath, string targetPath)
+    public static void Create(string linkPath, string targetPath) => Create(linkPath, targetPath, created: () => { });
+
+    /// <param name="created">Called once the file at <paramref name="linkPath"/> has been made here.</param>
+    /// <exception cref="TargetTakenException">Something is already at <paramref name="linkPath"/>.</exception>
+    internal static void Create(string linkPath, string targetPath, Action created)
     {
-        if (File.Exists(linkPath) || Directory.Exists(linkPath))
+        // The name is claimed with a create-new call first, because saving the shortcut would replace an existing file.
+        try
         {
-            throw new IOException($"{Path.GetFileName(linkPath)} already exists");
+            new FileStream(linkPath, FileMode.CreateNew, FileAccess.Write, FileShare.None).Dispose();
+        }
+        catch (IOException exception) when (NewItems.IsAlreadyThere(exception) || Directory.Exists(linkPath))
+        {
+            throw new TargetTakenException(linkPath);
         }
 
+        created();
         StaThread.Run("TidyUpMyFiles shortcut", () => WithShellLink(link =>
         {
             link.SetPath(targetPath);

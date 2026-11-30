@@ -23,6 +23,21 @@ public sealed class ExecutionException(string message) : Exception(message);
 /// <summary>The item to copy is itself a link and Windows refused to make the copy of it.</summary>
 public sealed class LinkNotCopiedException(string message) : IOException(message);
 
+/// <summary>Something else appeared at the target after the step picked the name. It is never merged into or recycled.</summary>
+public sealed class TargetTakenException(string path)
+    : IOException($"Something else appeared at {path} while this step ran, so it was left alone");
+
+/// <summary>
+/// Set only when a step has made its target itself (a create-new call or the final rename succeeded), so a failed
+/// step cleans up its own unfinished result and never someone else's item.
+/// </summary>
+internal sealed class TargetClaim
+{
+    public bool Created { get; private set; }
+
+    public void MarkCreated() => Created = true;
+}
+
 /// <summary>Runs the planned steps of a matched rule on the real file system and logs each one with undo data.</summary>
 public sealed class ActionExecutor
 {
@@ -30,8 +45,6 @@ public sealed class ActionExecutor
     private const int MaxScriptMessage = 500;
     private const string ShortcutsSkipped = "Shortcuts are a Mac feature; this step is skipped on Windows";
 
-    /// <summary>Same as the macOS app.</summary>
-    private static readonly TimeSpan ScriptTimeout = TimeSpan.FromSeconds(60);
     private const int SharingViolation = unchecked((int)0x8007_0020);
     private const int LockViolation = unchecked((int)0x8007_0021);
     private const int DiskFull = unchecked((int)0x8007_0070);
@@ -62,6 +75,12 @@ public sealed class ActionExecutor
 
     /// <summary>How much an archive of the given size may unpack to. A seam so tests can use small limits.</summary>
     internal Func<long, ExtractLimits> ExtractLimitsFor { get; init; } = ExtractLimits.For;
+
+    /// <summary>How long a script may run (60 seconds, like the macOS app). A seam so tests can wait less.</summary>
+    internal TimeSpan ScriptTimeout { get; init; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>Runs right after a step picks its target name. A seam so tests can take the name first.</summary>
+    internal Action<string>? AfterResolve { get; init; }
 
     private enum StepEnd
     {
@@ -148,11 +167,11 @@ public sealed class ActionExecutor
                 RuleAction.SetColor color => SetColor(color, source, run),
                 RuleAction.Open => Open(step.Action, source, run),
                 RuleAction.Archive archive => Produce(archive, source, planned, archive.OnConflict, run, "zip",
-                    target => Archiver.Zip(source, target, trash)),
+                    (target, claim) => Archiver.Zip(source, target, trash, claim)),
                 RuleAction.Extract extract => Extract(extract, source, planned, run),
-                RuleAction.MakeAlias alias => Produce(alias, source, planned, ConflictPolicy.Rename, run, "shortcut", target =>
+                RuleAction.MakeAlias alias => Produce(alias, source, planned, ConflictPolicy.Rename, run, "shortcut", (target, claim) =>
                 {
-                    ShellLinks.Create(target, source);
+                    ShellLinks.Create(target, source, claim.MarkCreated);
                     return [];
                 }),
                 RuleAction.Shell shell => RunScript(shell, source, run),
@@ -196,16 +215,16 @@ public sealed class ActionExecutor
                 Log(run, action, source, ActivityStatus.Skipped, planned, skip.Reason);
                 return StepEnd.StopRule;
             case Resolution.Use use when action is RuleAction.Move:
-                return Apply(action, source, use, run, UndoKind.MoveBack, () =>
+                return Apply(action, source, use, run, UndoKind.MoveBack, _ =>
                 {
                     MoveItem(source, use.Target);
                     return [];
                 });
             case Resolution.Use use:
-                return Apply(action, source, use, run, UndoKind.TrashCopy, () =>
+                return Apply(action, source, use, run, UndoKind.TrashCopy, claim =>
                 {
                     var skippedLinks = new List<string>();
-                    CopyItem(source, use.Target, skippedLinks, isTopLevel: true);
+                    CopyItem(source, use.Target, skippedLinks, claim);
                     return skippedLinks.Count == 0
                         ? []
                         : [$"Links not copied (Windows didn't allow making them): {string.Join(", ", skippedLinks)}"];
@@ -220,21 +239,23 @@ public sealed class ActionExecutor
     /// the Recycle Bin and an item that was moved out of the way is put back; whatever can't be put back is named in
     /// the <c>Failed</c> record (with undo data), so nothing is left where nobody knows about it.
     /// </summary>
-    /// <param name="change">Makes the change and returns notes for the log.</param>
+    /// <param name="change">Makes the change, marks the claim once it has made the target, and returns notes for the log.</param>
     /// <param name="unfinished">What an unfinished result is called in the log.</param>
     private StepEnd Apply(RuleAction action, string source, Resolution.Use use, Run run, UndoKind kind,
-        Func<IReadOnlyList<string>> change, string unfinished = "copy")
+        Func<TargetClaim, IReadOnlyList<string>> change, string unfinished = "copy")
     {
         IReadOnlyList<string> notes;
+        var claim = new TargetClaim();
         try
         {
-            notes = change();
+            AfterResolve?.Invoke(use.Target);
+            notes = change(claim);
         }
 #pragma warning disable CA1031 // The failure is logged below; it must never leave a displaced item unrecorded.
         catch (Exception failure)
 #pragma warning restore CA1031
         {
-            return LogFailedChange(action, source, use, run, kind, failure, unfinished);
+            return LogFailedChange(action, source, use, run, kind, failure, unfinished, claim.Created);
         }
 
         if (kind == UndoKind.MoveBack)
@@ -253,12 +274,13 @@ public sealed class ActionExecutor
         return StepEnd.Next;
     }
 
+    /// <param name="madeTarget">The step made the item at the target itself; anything else there is never touched.</param>
     private StepEnd LogFailedChange(RuleAction action, string source, Resolution.Use use, Run run, UndoKind kind, Exception failure,
-        string unfinished)
+        string unfinished, bool madeTarget)
     {
         var notes = new List<string> { PlainWords(failure) };
         string? unfinishedCopy = null;
-        if (kind == UndoKind.TrashCopy && Exists(use.Target))
+        if (kind == UndoKind.TrashCopy && madeTarget && Exists(use.Target))
         {
             try
             {
@@ -365,7 +387,7 @@ public sealed class ActionExecutor
                 return StepEnd.Next;
             case Resolution.Use use:
                 guardrail.Check(use.Target);
-                return Apply(rename, source, use, run, UndoKind.MoveBack, () =>
+                return Apply(rename, source, use, run, UndoKind.MoveBack, _ =>
                 {
                     if (PathTools.SamePath(use.Target, source))
                     {
@@ -511,7 +533,7 @@ public sealed class ActionExecutor
 
         var limits = ExtractLimitsFor(new FileInfo(source).Length);
         return Produce(extract, source, planned, extract.OnConflict, run, "folder",
-            target => Archiver.Extract(source, target, limits));
+            (target, claim) => Archiver.Extract(source, target, limits, claim));
     }
 
     /// <summary>
@@ -519,7 +541,7 @@ public sealed class ActionExecutor
     /// conflict policy picks. Undo sends it to the Recycle Bin, like a copy.
     /// </summary>
     private StepEnd Produce(RuleAction action, string source, string? planned, ConflictPolicy policy, Run run, string unfinished,
-        Func<string, IReadOnlyList<string>> make)
+        Func<string, TargetClaim, IReadOnlyList<string>> make)
     {
         if (planned is null)
         {
@@ -535,7 +557,7 @@ public sealed class ActionExecutor
                 return StepEnd.StopRule;
             case Resolution.Use use:
                 guardrail.Check(use.Target);
-                return Apply(action, source, use, run, UndoKind.TrashCopy, () => make(use.Target), unfinished);
+                return Apply(action, source, use, run, UndoKind.TrashCopy, claim => make(use.Target, claim), unfinished);
             default:
                 throw new InvalidOperationException("Unknown resolution");
         }
@@ -665,8 +687,12 @@ public sealed class ActionExecutor
         }
     }
 
-    /// <summary>Links (symbolic links, junctions) are copied as links and never followed, like the macOS copy.</summary>
-    private void CopyItem(string source, string target, List<string> skippedLinks, bool isTopLevel = false)
+    /// <summary>
+    /// Links (symbolic links, junctions) are copied as links and never followed, like the macOS copy. The top-level
+    /// item is created only where nothing is yet (<paramref name="claim"/> is set for it), so it never merges into or
+    /// replaces something that appeared there in the meantime.
+    /// </summary>
+    private void CopyItem(string source, string target, List<string> skippedLinks, TargetClaim? claim = null)
     {
         var info = Directory.Exists(source) ? new DirectoryInfo(source) : (FileSystemInfo)new FileInfo(source);
         if (info.LinkTarget is not null)
@@ -674,10 +700,11 @@ public sealed class ActionExecutor
             try
             {
                 LinkCopier(info, target);
+                claim?.MarkCreated();
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                if (isTopLevel)
+                if (claim is not null)
                 {
                     throw new LinkNotCopiedException(
                         $"{info.Name} is a link and Windows didn't allow making a copy of it ({exception.Message})");
@@ -691,15 +718,50 @@ public sealed class ActionExecutor
 
         if (info is FileInfo)
         {
-            File.Copy(source, target, overwrite: false);
+            CopyFile(source, target, claim);
             return;
         }
 
-        Directory.CreateDirectory(target);
+        if (claim is null)
+        {
+            Directory.CreateDirectory(target);
+        }
+        else
+        {
+            NewItems.CreateFolder(target);
+            claim.MarkCreated();
+        }
+
         foreach (var entry in new DirectoryInfo(source).EnumerateFileSystemInfos())
         {
             CopyItem(entry.FullName, Path.Combine(target, entry.Name), skippedLinks);
         }
+    }
+
+    private static void CopyFile(string source, string target, TargetClaim? claim)
+    {
+        try
+        {
+            File.Copy(source, target, overwrite: false);
+        }
+        catch (Exception exception) when (claim is not null && exception is IOException or UnauthorizedAccessException)
+        {
+            if (NewItems.IsAlreadyThere(exception))
+            {
+                throw new TargetTakenException(target);
+            }
+
+            // With overwrite off, Windows only starts copying when no file is at the target, so a leftover file is
+            // ours. A folder there makes the copy fail with "access denied" and is not ours.
+            if (File.Exists(target))
+            {
+                claim.MarkCreated();
+            }
+
+            throw;
+        }
+
+        claim?.MarkCreated();
     }
 
     private static bool Exists(string path) => File.Exists(path) || Directory.Exists(path);
@@ -743,6 +805,7 @@ public sealed class ActionExecutor
     public static string PlainWords(Exception exception) => exception switch
     {
         NoRecycleBinException or RecycleFailedException or SafetyRefusal or ExecutionException or LinkNotCopiedException
+            or TargetTakenException
             => exception.Message,
         FileNotFoundException or DirectoryNotFoundException => $"{exception.Message} (it's no longer there)",
         UnauthorizedAccessException => $"{exception.Message} (Windows didn't allow it; check the file's permissions)",

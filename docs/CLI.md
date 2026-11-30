@@ -1,7 +1,9 @@
 # Command line (`tidyup`)
 
-`tidyup` uses the same rules file, settings and history as the app. Build it with
-`macos/scripts/build-app.sh` and copy `macos/build/tidyup` somewhere on your `PATH`.
+`tidyup` uses the same rules file, settings and history as the app. On macOS, build it with
+`macos/scripts/build-app.sh` and copy `macos/build/tidyup` somewhere on your `PATH`. On Windows, it is
+`tidyup.exe` in the download zip (next to `TidyUpMyFiles.exe`); add that folder to your `PATH`, or build it
+with `dotnet publish windows/src/TidyUpMyFiles.Cli -c Release`.
 
 ```sh
 tidyup templates                # list the ready-made rules
@@ -22,3 +24,13 @@ Every command accepts `--rules FILE` to use another rules file.
 | --- | --- |
 | `TIDYUP_HOME=/some/folder` | keep rules, settings and history in another folder |
 | `TIDYUP_DEMO_HOME=/some/folder` | demo mode: `~`, the Trash, settings and logs all live inside that folder |
+
+In PowerShell, set them with `$env:` (they last for that window only):
+
+```powershell
+$env:TIDYUP_DEMO_HOME = "$env:TEMP\tidyup-demo"
+tidyup.exe sim ~/Downloads
+```
+
+On Windows `~` is `%USERPROFILE%`, and both `/` and `\` work in paths. `tidyup validate` also lists the
+Mac-only parts of a rules file (`/Users/...` folders and `shortcut` steps), which are skipped.

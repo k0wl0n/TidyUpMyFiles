@@ -2,7 +2,7 @@
 
 The pictures come from a demo setup with sample files, so they show made-up names and folders.
 
-## Your Mac, tidy by itself
+## Your Mac or PC, tidy by itself
 
 - Free and open source (MIT): every feature included — no trial, no account, no telemetry.
 - Rules sort new files the moment they arrive; you always see what will happen first.
@@ -136,11 +136,11 @@ The pictures come from a demo setup with sample files, so they show made-up name
 
 ![Settings](../.github/assets/10-settings.jpg)
 
-## Menu bar
+## Menu bar (tray icon on Windows)
 
 - Status, files tidied today and recent activity at a glance.
 - **Tidy Now**, **Undo Last**, Pause, and open the main window.
-- If the menu bar icon is hidden, the app is also in the Dock.
+- If the menu bar icon is hidden, the app is also in the Dock. On Windows the icon sits in the notification area; drag it out of the overflow arrow (^) to keep it visible.
 
 ![Menu bar](../.github/assets/11-menu-bar.jpg)
 
@@ -176,3 +176,19 @@ $ tidyup sim ~/Downloads
 - New rules start in preview: nothing moves until you say so.
 - Never deletes for good — removed files go to the Trash; every step can be undone.
 - Never touches system folders, ~/Library, .git folders or apps. Works fully offline.
+
+## On Windows
+
+Everything above works the same, with these differences:
+
+- Open the app from its tray icon. Removed files go to the **Recycle Bin**, and **Smart Trash** lists and
+  empties the Recycle Bin (only the items you choose). No extra permission is needed.
+- A drive without a Recycle Bin (some network shares and USB sticks): the step fails and the file stays put.
+- Settings → launch at login adds the app to your Windows startup.
+- Rules, settings and history are in `%APPDATA%\TidyUpMyFiles`, logs in `%LOCALAPPDATA%\TidyUpMyFiles\Logs`,
+  and AI keys in Windows Credential Manager.
+- Files that another program still holds open are left alone and tried again later; the watcher also
+  waits for downloads (`.crdownload`, `.part`, `.tmp`) to finish.
+- To try it safely, start it with a demo folder: `$env:TIDYUP_DEMO_HOME = "$env:TEMP\tidyup-demo"`, then run
+  `TidyUpMyFiles.exe`.
+- See [RULES.md](RULES.md#on-windows) for tags, colours, dates, shortcuts and scripts.

@@ -1,13 +1,13 @@
 # Architecture
 
-TidyUpMyFiles is one repository with a macOS app, a Windows app (coming) and test cases both share.
+TidyUpMyFiles is one repository with a macOS app, a Windows app and test cases both share.
 
 ```
 macos/        the Swift package (see below)
-windows/      the Windows app (coming)
+windows/      the Windows app (.NET 10, see below)
 shared/fixtures/   rule and engine test cases both apps run so they behave the same
 docs/         user guide and references
-.github/      workflows: ci-macos.yml (macOS tests) and release.yml (manual macOS release)
+.github/      workflows: ci-macos.yml and ci-windows.yml (tests) and release.yml (manual release of both apps)
 ```
 
 The macOS app is a Swift package with three products and one test target.
@@ -32,6 +32,20 @@ macos/scripts/release-notes.sh      release notes from Conventional Commits
 macos/scripts/render-homebrew.sh    Homebrew formula and cask for a release
 ```
 
+The Windows app is a .NET 10 solution (`windows/TidyUpMyFiles.slnx`) with the same layers:
+```
+windows/src/TidyUpMyFiles.Core/     engine and services, no UI (same folders as the Swift Core)
+  Model/ Engine/ Execution/ Watch/ Storage/ Trash/ AI/ Mcp/
+  Platform/    Windows specifics: Recycle Bin, tags and alternate streams, property store,
+               shortcuts, Credential Manager, PowerShell runner
+windows/src/TidyUpMyFiles.App/      WPF tray app and main window (`AppModel` holds the state)
+windows/src/TidyUpMyFiles.Cli/      `tidyup.exe`, including `tidyup.exe mcp`
+windows/tests/                      xUnit tests (temporary folders and a fake Recycle Bin only)
+windows/scripts/publish.ps1         self-contained single-file zips for win-x64 and win-arm64, with SHA256SUMS.txt
+```
+NuGet packages are pinned exactly (`windows/Directory.Packages.props`) with committed `packages.lock.json`
+files, and CI restores with `--locked-mode`.
+
 ## How a file is handled
 
 1. **Watch.** The folder watcher hears about new or changed items. Unfinished downloads (`.crdownload`,
@@ -44,7 +58,7 @@ macos/scripts/render-homebrew.sh    Homebrew formula and cask for a release
 4. **Preview or act.** Preview rules queue the plan for approval, with predicted name clashes and new
    folders. Live rules run it through the action executor.
 5. **Record.** Every step is written to an SQLite activity store with what's needed to undo it, and to a
-   monthly text log in `~/Library/Logs/TidyUpMyFiles/`.
+   monthly text log (`~/Library/Logs/TidyUpMyFiles/` on macOS, `%LOCALAPPDATA%TidyUpMyFilesogs` on windows).
 
 ## Safety model
 
@@ -52,7 +66,7 @@ macos/scripts/render-homebrew.sh    Homebrew formula and cask for a release
   and the replaced file goes to the Trash too.
 - **Everything is undoable.** Moves, renames, tags, colors and Trash steps store their undo data; a whole
   run can be undone at once.
-- **Off-limits places.** A safety guard refuses system folders (`/System`, `/Library`, `/usr`,
+- **Off-limits places.** (Windows: the Windows folder, Program Files, ProgramData, `AppData`, drive roots, `$Recycle.Bin`, `.git` folders and installed apps.) A safety guard refuses system folders (`/System`, `/Library`, `/usr`,
   `/Applications` and similar), `~/Library`, anything inside a `.git` folder and app bundles, whatever a
   rule or an AI suggestion says. A folder is never moved, copied or packed into itself.
 - **Preview first.** New rules start in preview mode; scanning never moves anything.
@@ -62,6 +76,8 @@ macos/scripts/render-homebrew.sh    Homebrew formula and cask for a release
 
 ## Where things are stored
 
+On macOS:
+
 | What | Where |
 | --- | --- |
 | Rules | `~/Library/Application Support/TidyUpMyFiles/rules.yaml` |
@@ -70,12 +86,25 @@ macos/scripts/render-homebrew.sh    Homebrew formula and cask for a release
 | Readable activity logs | `~/Library/Logs/TidyUpMyFiles/activity-YYYY-MM.log` |
 | AI API keys | login Keychain, service "TidyUpMyFiles AI" |
 
+On Windows the same files are kept in:
+
+| What | Where |
+| --- | --- |
+| Rules, settings, activity and undo data | `%APPDATA%\TidyUpMyFiles\` (`rules.yaml`, `settings.yaml`, `activity.sqlite`) |
+| Readable activity logs | `%LOCALAPPDATA%\TidyUpMyFiles\Logs\activity-YYYY-MM.log` |
+| AI API keys | Windows Credential Manager, target `TidyUpMyFiles AI/<provider>` |
+| Tags and colours Explorer can't hold | NTFS alternate streams `TidyUpMyFiles.Tags` and `TidyUpMyFiles.Color` on the file |
+| Launch at login | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, value `TidyUpMyFiles` |
+
 ## Permissions
 
 - **Desktop, Documents, Downloads**: macOS asks the first time the app reads them.
 - **Full Disk Access**: only for Smart Trash (reading `~/.Trash`) and, on some macOS versions, for undoing
   a move to the Trash. System Settings → Privacy & Security → Full Disk Access.
 - **Launch at login** uses `SMAppService` and works only when running from `TidyUpMyFiles.app`.
+- **Windows:** no special permission is needed; the app runs as you, and `app.manifest` makes long paths work.
+  Files on a drive without a Recycle Bin can't be trashed, so those steps fail safely. A file another
+  program has locked is retried later. Because the build is unsigned, SmartScreen asks once.
 
 ## Automation hooks
 

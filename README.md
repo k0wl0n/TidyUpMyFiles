@@ -3,7 +3,7 @@
 
   <h1>TidyUpMyFiles</h1>
 
-  <p><strong>A free, open-source file organizer for macOS.</strong></p>
+  <p><strong>A free, open-source file organizer for macOS and Windows.</strong></p>
 
   <p>Organize your files automatically. Preview changes. Undo with confidence.</p>
 
@@ -25,7 +25,7 @@
 
 ## About
 
-TidyUpMyFiles is a native macOS menu bar app that automatically organizes your
+TidyUpMyFiles is a native macOS menu bar app (and a Windows tray app) that automatically organizes your
 Downloads, Desktop, Documents, and other selected folders using customizable rules.
 
 Move screenshots into dated folders, organize PDFs, clean up old installers,
@@ -98,6 +98,46 @@ gh attestation verify TidyUpMyFiles-x.y.z.dmg \
 ```
 
 You can also [build the application from source](#build-from-source).
+
+</details>
+
+### Windows
+
+1. Download `TidyUpMyFiles-x.y.z-windows-x64.zip` (most PCs) or `-windows-arm64.zip` (Windows on Arm) from the
+   [latest release](../../releases/latest).
+2. Unzip it anywhere you like, for example `C:\Users\you\Apps\TidyUpMyFiles`.
+3. Double-click `TidyUpMyFiles.exe`. The app lives in the notification area (tray); click its icon to open it.
+
+The zip also holds `tidyup.exe`, the command-line tool. Nothing needs installing, and .NET is included.
+TidyUpMyFiles needs Windows 10 (version 2004) or Windows 11.
+
+> [!NOTE]
+> The Windows build is not signed yet, so Microsoft SmartScreen may say "Windows protected your PC" the
+> first time. Select **More info**, then **Run anyway**. Check the download first with the steps below.
+
+**Where your files live.** Rules, settings and history are in `%APPDATA%\TidyUpMyFiles`; the readable
+monthly logs are in `%LOCALAPPDATA%\TidyUpMyFiles\Logs`. API keys for AI suggestions are in Windows
+Credential Manager. Removed files go to the Recycle Bin.
+
+**What differs from the Mac**
+
+- A drive without a Recycle Bin (some network shares and USB sticks): the Trash step fails safely and the
+  file is left alone. Nothing is ever deleted for good.
+- Tags show in Explorer's Tags column (file types that can't hold tags keep them in a hidden stream that
+  only TidyUpMyFiles reads). Colour labels are visible only inside TidyUpMyFiles.
+- `added` is the file's creation time, and `last_opened` needs last-access updates turned on in Windows.
+- Shortcuts steps are skipped. Shell steps use PowerShell (`$env:TIDYUP_FILE`) and stay off until you
+  allow scripts.
+- Moving a folder to another drive is not supported yet; copy it instead.
+- A file that another program has open is retried once it is free.
+
+<details>
+<summary>Verify your Windows download</summary>
+
+```powershell
+Get-FileHash TidyUpMyFiles-x.y.z-windows-x64.zip -Algorithm SHA256   # compare with SHA256SUMS.txt
+gh attestation verify TidyUpMyFiles-x.y.z-windows-x64.zip --repo k0wl0n/TidyUpMyFiles
+```
 
 </details>
 
@@ -287,7 +327,7 @@ git clone https://github.com/k0wl0n/TidyUpMyFiles.git
 cd TidyUpMyFiles
 ```
 
-The macOS app lives in `macos/`; a Windows port is planned in `windows/`. Build and run tests:
+The macOS app lives in `macos/` and the Windows app in `windows/`. Build and run the macOS tests:
 
 ```sh
 cd macos
@@ -302,6 +342,17 @@ Build the universal macOS application (from `macos/`):
 ```
 
 The application and CLI binary are available in `macos/build`.
+
+Build the Windows app and run its tests (.NET SDK 10, pinned in `windows/global.json`; from `windows/`):
+
+```powershell
+dotnet restore --locked-mode
+dotnet build -c Release --no-restore
+dotnet test -c Release --no-build
+$env:VERSION = "1.2.0"; ./scripts/publish.ps1   # zips and SHA256SUMS.txt in windows/artifacts
+```
+
+NuGet versions are pinned exactly in `windows/Directory.Packages.props` and the `packages.lock.json` files.
 
 <details>
 <summary>Dependencies and reproducible builds</summary>
@@ -328,7 +379,7 @@ VERSION=1.2.0 ./scripts/build-app.sh
 VERSION=1.2.0 ./scripts/make-dmg.sh
 ```
 
-Replace `1.2.0` with the intended release version.
+Replace `1.2.0` with the intended release version. The Windows zips are built the same way with `windows/scripts/publish.ps1` (see Build from source above); the release workflow adds them to the same GitHub release.
 
 </details>
 

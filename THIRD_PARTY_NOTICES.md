@@ -1,6 +1,6 @@
 # Third-party notices
 
-## Yams 6.2.2 (dependency, pinned in `macos/Package.resolved`)
+## Yams 6.2.2 (macOS dependency, pinned in `macos/Package.resolved`)
 
 https://github.com/jpsim/Yams — used unmodified to read and write `rules.yaml`.
 
@@ -27,6 +27,21 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Windows dependencies (pinned in `windows/Directory.Packages.props` and the `packages.lock.json` files)
+
+Used unmodified and shipped inside the Windows download. Each package's licence text comes with its NuGet
+package.
+
+| Package | Version | Licence | Used for |
+| --- | --- | --- | --- |
+| [YamlDotNet](https://github.com/aaubry/YamlDotNet) — Copyright (c) Antoine Aubry and contributors | 18.1.0 | MIT | reading and writing `rules.yaml` |
+| [Microsoft.Data.Sqlite](https://learn.microsoft.com/dotnet/standard/data/sqlite/) — Copyright (c) Microsoft Corporation | 10.0.15 | MIT | the activity and undo store |
+| [SQLitePCLRaw](https://github.com/ericsink/SQLitePCL.raw) (core, bundle_e_sqlite3, provider and lib) — Copyright 2014-2024 SourceGear, LLC | 2.1.13 | Apache-2.0 | connects Microsoft.Data.Sqlite to the bundled SQLite; SQLite itself is in the public domain |
+| [PdfPig](https://github.com/UglyToad/PdfPig) — UglyToad | 0.1.16 | Apache-2.0 | reading text from PDFs for the `contents` condition |
+
+The MIT licence text is the same as the one shown for Yams above (with each package's own copyright line).
+The Apache-2.0 licence is at https://www.apache.org/licenses/LICENSE-2.0.
 
 ## TidyUpMyFiles 1.0.0 (PyPI, MIT) — consulted for ideas only
 

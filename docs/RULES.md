@@ -100,3 +100,29 @@ Group conditions with `all` (AND), `any` (OR) and `not`, nested as deep as you l
 
 Month and weekday names are always English, so a rules file gives the same folder and file names on a Mac
 and on Windows. Pattern letters for week numbers, eras and time zones are not supported on Windows.
+
+## On Windows
+
+The same `rules.yaml` works on both systems. `~` is your user folder, and `/` and `\` are both accepted in
+paths. Where Windows differs:
+
+- **Tags** (`tag`, `add_tags`, `remove_tags`) are Explorer's Tags column. File types that can't hold tags
+  keep them in a hidden stream (`TidyUpMyFiles.Tags`) that only TidyUpMyFiles reads.
+- **Colours** (`color`, `set_color`) have no Explorer equivalent. They are stored with the file and shown
+  only inside TidyUpMyFiles.
+- `added` is the file's creation time. Moving a file within a drive keeps it; copying a file sets it to now.
+- `last_opened` is the last-access time. If Windows has last-access updates turned off for the drive, the
+  value is unknown and the condition doesn't match.
+- `source_url` reads the address browsers record when a file is downloaded.
+- `alias` makes a `.lnk` shortcut.
+- `shortcut` steps are skipped on Windows (logged as `skipped`); the rule still loads.
+- `shell` runs PowerShell (`pwsh` if installed, otherwise Windows PowerShell). The file's path is in
+  `$env:TIDYUP_FILE`. Scripts written for zsh won't run unchanged, and they stay off until **Allow shell
+  scripts** is on.
+- `trash` goes to the Recycle Bin. On a drive without one (some network shares and USB sticks) the step
+  fails and the file is left where it is.
+- Moving a folder to another drive isn't supported yet; use `copy` instead.
+- A file another program has open fails with "in use" and is tried again after its next change.
+- Folders and names that Windows can't hold are made safe (`CON`, trailing dots, `\ * ? " < > |`).
+- A rules file from a Mac keeps working: `/Users/...` folders and `shortcut` steps are skipped, and
+  `tidyup validate` lists them.

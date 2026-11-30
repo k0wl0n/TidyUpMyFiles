@@ -2,7 +2,7 @@
 
 TidyUpMyFiles includes a [Model Context Protocol](https://modelcontextprotocol.io) server, so AI apps
 such as Claude Code, Claude Desktop, Cursor or Codex can look at your rules, simulate, tidy and undo
-— with the same rules, history and safety rules as the app. It runs on your Mac over stdio; nothing
+— with the same rules, history and safety rules as the app. It runs on your computer over stdio; nothing
 goes online.
 
 The server is the `tidyup mcp` command. After `macos/scripts/build-app.sh` it is inside the app:
@@ -45,6 +45,44 @@ args = ["mcp"]
 ```
 
 Restart the AI app afterwards. Ask it something like *"What would TidyUpMyFiles do with my Downloads?"*
+
+
+## On Windows
+
+The server is `tidyup.exe mcp`, from the download zip (or `windows\artifacts` after `publish.ps1`). Use the
+full path to where you unzipped it, for example `C:\Users\you\Apps\TidyUpMyFiles\tidyup.exe`.
+
+**Claude Code**
+
+```powershell
+claude mcp add tidyup -- C:\Users\you\Apps\TidyUpMyFiles\tidyup.exe mcp
+```
+
+**Claude Desktop** — Settings → Developer → Edit Config (`%APPDATA%\Claude\claude_desktop_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "tidyup": {
+      "command": "C:\Users\you\Apps\TidyUpMyFiles\tidyup.exe",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+**Cursor** — the same `mcpServers` block in `%USERPROFILE%\.cursor\mcp.json`.
+
+**Codex** — in `%USERPROFILE%\.codex\config.toml` (use single quotes so the backslashes stay as they are):
+
+```toml
+[mcp_servers.tidyup]
+command = 'C:\Users\you\Apps\TidyUpMyFiles\tidyup.exe'
+args = ["mcp"]
+```
+
+Restart the AI app afterwards. Removed files go to the Recycle Bin, and the off-limits places are the
+Windows folder, Program Files, ProgramData, `AppData`, drive roots, `.git` folders and installed apps.
 
 ## Tools
 

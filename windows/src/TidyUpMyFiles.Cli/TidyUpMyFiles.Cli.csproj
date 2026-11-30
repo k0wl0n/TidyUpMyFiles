@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>tidyup</AssemblyName>
+    <RootNamespace>TidyUpMyFiles.Cli</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\TidyUpMyFiles.Core\TidyUpMyFiles.Core.csproj" />
+  </ItemGroup>
+</Project>

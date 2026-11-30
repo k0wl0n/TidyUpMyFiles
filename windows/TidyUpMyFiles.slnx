@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TidyUpMyFiles.Core/TidyUpMyFiles.Core.csproj" />
+    <Project Path="src/TidyUpMyFiles.Cli/TidyUpMyFiles.Cli.csproj" />
+    <Project Path="src/TidyUpMyFiles.App/TidyUpMyFiles.App.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TidyUpMyFiles.Core.Tests/TidyUpMyFiles.Core.Tests.csproj" />
+  </Folder>
+</Solution>

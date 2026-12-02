@@ -107,8 +107,9 @@ On Windows the same files are kept in:
   program has locked is retried later. Because the build is unsigned, SmartScreen asks once.
 - **Windows installer** (`windows/installer`, WiX 7): a per-user MSI in `%LOCALAPPDATA%\Programs\TidyUpMyFiles`
   with a Start menu shortcut and `tidyup` on the user PATH. Before files are replaced or removed it runs
-  `TidyUpMyFiles.exe --quit` (update) or `--uninstall` (which also removes that copy's Run value). Both ask the
-  running copy to quit through its pipe and wait for it. `%APPDATA%\TidyUpMyFiles` is kept.
+  `TidyUpMyFiles.exe --quit` (update) or `--uninstall` (which also removes that copy's Run value). Both set a
+  named event for the program folder (`QuitSignal`), so every copy running from it quits like Quit in the tray
+  menu, and wait for them. `%APPDATA%\TidyUpMyFiles` is kept.
 
 ## Automation hooks
 

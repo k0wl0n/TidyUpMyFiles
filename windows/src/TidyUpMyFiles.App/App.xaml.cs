@@ -17,6 +17,7 @@ namespace TidyUpMyFiles.App;
 public partial class App : Application
 {
     private SingleInstance? singleInstance;
+    private QuitSignal? quitSignal;
     private AppModel? model;
     private TrayIcon? tray;
     private MainWindow? window;
@@ -55,9 +56,8 @@ public partial class App : Application
                 return;
             }
 
-            singleInstance.ListenForRequests(
-                show: () => Dispatcher.BeginInvoke(ShowMainWindow),
-                quit: () => Dispatcher.BeginInvoke(Quit));
+            singleInstance.ListenForShowRequests(() => Dispatcher.BeginInvoke(ShowMainWindow));
+            quitSignal = new QuitSignal(() => Dispatcher.BeginInvoke(Quit));
             SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
         }
 
@@ -94,6 +94,7 @@ public partial class App : Application
         }
         finally
         {
+            quitSignal?.Dispose();
             try
             {
                 singleInstance?.Dispose();
@@ -252,20 +253,12 @@ internal sealed class SingleInstance : IDisposable
     {
         // The running copy may bring its window to the front: this launch came from the person.
         NativeMethods.AllowSetForegroundWindow(NativeMethods.AnyProcess);
-        Send("show");
-    }
-
-    /// <summary>Asks the running copy to quit; it finishes a running step first, like Quit in the tray menu.</summary>
-    public static void AskRunningCopyToQuit() => Send("quit");
-
-    private static void Send(string request)
-    {
         try
         {
             using var client = new NamedPipeClientStream(".", Name, PipeDirection.Out, PipeOptions.CurrentUserOnly);
             client.Connect(2000);
             using var writer = new StreamWriter(client);
-            writer.WriteLine(request);
+            writer.WriteLine("show");
         }
         catch (Exception error) when (error is IOException or TimeoutException or UnauthorizedAccessException)
         {
@@ -273,7 +266,7 @@ internal sealed class SingleInstance : IDisposable
         }
     }
 
-    public void ListenForRequests(Action show, Action quit)
+    public void ListenForShowRequests(Action show)
     {
         var token = stopListening.Token;
         Task.Run(async () =>
@@ -286,14 +279,9 @@ internal sealed class SingleInstance : IDisposable
                         PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
                     await server.WaitForConnectionAsync(token).ConfigureAwait(false);
                     using var reader = new StreamReader(server);
-                    switch (await reader.ReadLineAsync(token).ConfigureAwait(false))
+                    if (await reader.ReadLineAsync(token).ConfigureAwait(false) == "show")
                     {
-                        case "show":
-                            show();
-                            break;
-                        case "quit":
-                            quit();
-                            return;
+                        show();
                     }
                 }
                 catch (OperationCanceledException)

@@ -34,7 +34,7 @@ internal static class InstallerCommands
     /// <summary>Waits until no other copy runs from this folder, so the installer finds no files in use.</summary>
     private static void QuitCopiesInThisFolder()
     {
-        var folder = Path.GetDirectoryName(Environment.ProcessPath);
+        var folder = QuitSignal.ThisProgramFolder;
         var running = Process.GetProcessesByName("TidyUpMyFiles");
         var copies = running.Where(process => process.Id != Environment.ProcessId && RunsFrom(process, folder)).ToList();
         foreach (var other in running.Except(copies))
@@ -48,7 +48,7 @@ internal static class InstallerCommands
             return;
         }
 
-        SingleInstance.AskRunningCopyToQuit();
+        QuitSignal.Send(QuitSignal.ThisProgramFolder);
         var deadline = DateTime.UtcNow + QuitTimeout;
         foreach (var process in copies)
         {

@@ -1,0 +1,23 @@
+{
+  "note": "",
+  "now": "2026-01-01T00:00:00Z",
+  "timeZone": "UTC",
+  "facts": {
+    "path": "~/Downloads/Report Final.pdf",
+    "size": 5000,
+    "created": "2025-12-22T00:00:00Z",
+    "modified": "2025-12-30T12:00:00Z",
+    "added": "2025-12-22T00:00:00Z"
+  },
+  "rulesYaml": "version: 1\nfolders:\n  - path: ~/Downloads\n    rules:\n      - name: Off\n        continue_matching: true\n        enabled: false\n        when: { kind: pdf }\n        do:\n          - trash: true\n      - name: On\n        when: { kind: pdf }\n        do:\n          - add_tags: [x]\n",
+  "expected": [
+    {
+      "rule": "On",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    }
+  ]
+}

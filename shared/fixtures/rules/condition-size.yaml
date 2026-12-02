@@ -1,0 +1,10 @@
+version: 1
+folders:
+  - path: ~/Downloads
+    rules:
+      - name: Size
+        when:
+          all:
+            - size: { gt: 1000, gte: "1 KB", lt: "2.5 GB", lte: 5000000, eq: "512" }
+        do:
+          - trash: true

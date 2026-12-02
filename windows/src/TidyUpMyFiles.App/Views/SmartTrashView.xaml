@@ -1,0 +1,60 @@
+<UserControl x:Class="TidyUpMyFiles.App.Views.SmartTrashView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Smart Trash (DataContext: SmartTrashModel): empties old Recycle Bin items, the only place anything is removed for good. -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+        <StackPanel>
+            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="Remove old items from the Recycle Bin" Style="{StaticResource Heading}" />
+                    <TextBlock Style="{StaticResource Caption}" Margin="0,4,0,10"
+                               Text="Items that have been in the Recycle Bin for a while are removed, so it doesn't grow forever. This is the only feature that removes files for good, so it shows you what it will remove first." />
+                    <CheckBox Content="Remove old items automatically (checked every hour)" IsChecked="{Binding Enabled}" />
+                    <DockPanel Margin="0,10,0,0">
+                        <TextBlock Text="Older than" VerticalAlignment="Center" Style="{StaticResource Primary}" />
+                        <TextBox Width="60" Margin="8,0" Text="{Binding OlderThanDaysText, UpdateSourceTrigger=PropertyChanged}"
+                                 AutomationProperties.Name="Days in the Recycle Bin" />
+                        <TextBlock Text="days" VerticalAlignment="Center" Style="{StaticResource Primary}" />
+                    </DockPanel>
+                    <TextBlock Text="{Binding OlderThanError}" Style="{StaticResource ErrorText}" Visibility="{Binding OlderThanError, Converter={StaticResource VisibleWhenSet}}" />
+                    <CheckBox Content="Also keep the Recycle Bin under a size limit (oldest items go first)" IsChecked="{Binding UsesSizeLimit}" Margin="0,12,0,0" />
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0" Visibility="{Binding UsesSizeLimit, Converter={StaticResource VisibleWhenTrue}}">
+                        <TextBlock Text="Size limit" VerticalAlignment="Center" Style="{StaticResource Primary}" />
+                        <TextBox Width="60" Margin="8,0" Text="{Binding SizeLimitText, UpdateSourceTrigger=PropertyChanged}"
+                                 AutomationProperties.Name="Size limit in gigabytes" />
+                        <TextBlock Text="GB" VerticalAlignment="Center" Style="{StaticResource Primary}" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding SizeLimitError}" Style="{StaticResource ErrorText}" Visibility="{Binding SizeLimitError, Converter={StaticResource VisibleWhenSet}}" />
+                    <TextBlock Style="{StaticResource WarningText}" Margin="0,12,0,0"
+                               Text="&#x26A0; Automatic removal waits until you confirm the list below once."
+                               Visibility="{Binding NeedsConfirmation, Converter={StaticResource VisibleWhenTrue}}" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <DockPanel>
+                        <Button DockPanel.Dock="Left" Content="Check Recycle Bin" Command="{Binding CheckCommand}"
+                                ToolTip="List what would be removed right now. Nothing is removed yet." />
+                        <TextBlock Text="{Binding PlanSummary}" Margin="12,0,0,0" VerticalAlignment="Center" Style="{StaticResource Caption}" />
+                    </DockPanel>
+                    <ItemsControl ItemsSource="{Binding Rows}" Margin="0,10,0,0" Visibility="{Binding HasPlan, Converter={StaticResource VisibleWhenTrue}}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel Margin="0,2">
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Detail}" Style="{StaticResource Caption}" Margin="12,0,0,0" />
+                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" Style="{StaticResource Primary}" />
+                                </DockPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="{Binding MoreText}" Style="{StaticResource Caption}" Visibility="{Binding MoreText, Converter={StaticResource VisibleWhenSet}}" />
+                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0" Visibility="{Binding HasPlan, Converter={StaticResource VisibleWhenTrue}}">
+                        <Button Content="Confirm: Remove Like This Automatically" Command="{Binding ConfirmAutomaticCommand}" Margin="0,0,8,0" />
+                        <Button Content="Remove These Now…" Command="{Binding EmptyNowCommand}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

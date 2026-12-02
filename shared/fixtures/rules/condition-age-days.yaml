@@ -1,0 +1,9 @@
+version: 1
+folders:
+  - path: ~/Downloads
+    rules:
+      - name: Age
+        when:
+          age_days: { gte: 30, lt: 365 }
+        do:
+          - trash: true

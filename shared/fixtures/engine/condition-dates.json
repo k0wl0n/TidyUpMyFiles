@@ -1,0 +1,97 @@
+{
+  "note": "",
+  "now": "2026-01-01T00:00:00Z",
+  "timeZone": "UTC",
+  "facts": {
+    "path": "~/Downloads/Report Final.pdf",
+    "size": 5000,
+    "created": "2025-12-22T00:00:00Z",
+    "modified": "2025-12-30T12:00:00Z",
+    "added": "2025-12-22T00:00:00Z",
+    "taken": "2025-06-01T08:00:00Z",
+    "lastOpened": "2025-12-20T00:00:00Z"
+  },
+  "rulesYaml": "version: 1\nfolders:\n  - path: ~/Downloads\n    rules:\n      - name: created_before_next_day\n        continue_matching: true\n        when: { created: { before: \"2025-12-23\" } }\n        do:\n          - add_tags: [hit]\n      - name: created_before_same_day\n        continue_matching: true\n        when: { created: { before: \"2025-12-22\" } }\n        do:\n          - add_tags: [hit]\n      - name: created_after_previous_day\n        continue_matching: true\n        when: { created: { after: \"2025-12-21\" } }\n        do:\n          - add_tags: [hit]\n      - name: created_after_same_day\n        continue_matching: true\n        when: { created: { after: \"2025-12-22\" } }\n        do:\n          - add_tags: [hit]\n      - name: modified_after\n        continue_matching: true\n        when: { modified: { after: \"2025-12-29\" } }\n        do:\n          - add_tags: [hit]\n      - name: modified_older_than\n        continue_matching: true\n        when: { modified: { older_than_days: 1 } }\n        do:\n          - add_tags: [hit]\n      - name: modified_newer_than\n        continue_matching: true\n        when: { modified: { newer_than_days: 2 } }\n        do:\n          - add_tags: [hit]\n      - name: modified_older_than_too_much\n        continue_matching: true\n        when: { modified: { older_than_days: 2 } }\n        do:\n          - add_tags: [hit]\n      - name: added_older_than\n        continue_matching: true\n        when: { added: { older_than_days: 9 } }\n        do:\n          - add_tags: [hit]\n      - name: added_older_than_too_much\n        continue_matching: true\n        when: { added: { older_than_days: 11 } }\n        do:\n          - add_tags: [hit]\n      - name: added_range\n        continue_matching: true\n        when: { added: { older_than_days: 5, newer_than_days: 30.5 } }\n        do:\n          - add_tags: [hit]\n      - name: taken_older_than\n        continue_matching: true\n        when: { taken: { older_than_days: 200 } }\n        do:\n          - add_tags: [hit]\n      - name: taken_before\n        continue_matching: true\n        when: { taken: { before: \"2025-06-02\" } }\n        do:\n          - add_tags: [hit]\n      - name: last_opened_older_than\n        continue_matching: true\n        when: { last_opened: { older_than_days: 5 } }\n        do:\n          - add_tags: [hit]\n      - name: last_opened_newer_than\n        continue_matching: true\n        when: { last_opened: { newer_than_days: 5 } }\n        do:\n          - add_tags: [hit]\n      - name: bad_day_never_matches\n        continue_matching: true\n        when: { created: { before: \"soon\" } }\n        do:\n          - add_tags: [hit]\n",
+  "expected": [
+    {
+      "rule": "created_before_next_day",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    },
+    {
+      "rule": "created_after_previous_day",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    },
+    {
+      "rule": "modified_after",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    },
+    {
+      "rule": "modified_older_than",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    },
+    {
+      "rule": "modified_newer_than",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    },
+    {
+      "rule": "added_older_than",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    },
+    {
+      "rule": "added_range",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    },
+    {
+      "rule": "taken_older_than",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    },
+    {
+      "rule": "taken_before",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    },
+    {
+      "rule": "last_opened_older_than",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    }
+  ]
+}

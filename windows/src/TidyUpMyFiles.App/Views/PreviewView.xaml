@@ -1,0 +1,346 @@
+<UserControl x:Class="TidyUpMyFiles.App.Views.PreviewView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:TidyUpMyFiles.App.ViewModels"
+             xmlns:views="clr-namespace:TidyUpMyFiles.App.Views">
+    <!-- Preview (DataContext: PreviewModel): waiting items as "from → to" journeys, grouped and foldable, with approve or skip. -->
+    <UserControl.Resources>
+        <!-- A button that looks like its content (group headings, summary tiles). -->
+        <Style x:Key="FlatButton" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="Transparent" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="PlainItem" TargetType="ListBoxItem">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0,0,0,6" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <ContentPresenter />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- The coloured tag in front of a path line, so FROM and the action line up. -->
+        <DataTemplate x:Key="FromTag">
+            <Border Width="78" Height="20" CornerRadius="10" Background="{DynamicResource RowFillActiveBrush}">
+                <TextBlock Text="FROM" FontSize="10" FontWeight="ExtraBold" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           Foreground="{DynamicResource TextSecondaryBrush}" />
+            </Border>
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type vm:PreviewNote}">
+            <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
+                <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="12" Margin="0,0,4,0"
+                           Foreground="{Binding BrushKey, Converter={StaticResource BrushFromKey}}" />
+                <TextBlock Text="{Binding Text}" FontSize="11" FontWeight="SemiBold"
+                           Foreground="{Binding BrushKey, Converter={StaticResource BrushFromKey}}" />
+            </StackPanel>
+        </DataTemplate>
+
+        <!-- A group heading -->
+        <DataTemplate DataType="{x:Type vm:PreviewGroupModel}">
+            <Border CornerRadius="10" Background="{DynamicResource RowFillBrush}" Padding="10,8" Margin="0,4,0,0">
+                <StackPanel>
+                    <DockPanel>
+                        <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsSelected, Mode=TwoWay}" VerticalAlignment="Center"
+                                  AutomationProperties.Name="Select group" ToolTip="Select every item in this group" />
+                        <Button Command="{Binding ToggleCommand}" Style="{StaticResource FlatButton}" HorizontalContentAlignment="Stretch"
+                                AutomationProperties.Name="{Binding AccessibleName}" ToolTip="Fold or unfold this group">
+                            <DockPanel LastChildFill="True">
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding Summary}" FontSize="12" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBlock DockPanel.Dock="Left" Text="{Binding ChevronGlyph}" Style="{StaticResource Glyph}" FontSize="10"
+                                           Margin="8,0,10,0" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBlock DockPanel.Dock="Left" Text="{Binding Glyph}" Style="{StaticResource Glyph}" Margin="0,0,8,0"
+                                           Foreground="{DynamicResource InfoBrush}" />
+                                <Border DockPanel.Dock="Right" CornerRadius="9" Padding="7,1" Margin="8,0" VerticalAlignment="Center"
+                                        Background="{DynamicResource RowFillActiveBrush}"
+                                        Visibility="{Binding Note, Converter={StaticResource VisibleWhenSet}}">
+                                    <TextBlock Text="{Binding Note}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource DoneBrush}" />
+                                </Border>
+                                <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                            </DockPanel>
+                        </Button>
+                    </DockPanel>
+                    <TextBlock Text="{Binding FoldedPreview}" FontSize="12" Margin="48,4,0,0" TextTrimming="CharacterEllipsis"
+                               Foreground="{DynamicResource TextSecondaryBrush}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsCollapsed}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+
+        <!-- A waiting item -->
+        <DataTemplate DataType="{x:Type vm:PreviewRowModel}">
+            <Border CornerRadius="12" Padding="12" BorderThickness="1.5">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="{DynamicResource RowFillBrush}" />
+                        <Setter Property="BorderBrush" Value="Transparent" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsFocused}" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource RowFillActiveBrush}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource AccentTextBrush}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <DockPanel>
+                    <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsSelected, Mode=TwoWay}" VerticalAlignment="Top" Margin="0,2,12,0"
+                              AutomationProperties.Name="{Binding SelectName}" />
+                    <StackPanel>
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding Meta}" FontSize="12" Margin="8,0,0,0" TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <Border DockPanel.Dock="Right" CornerRadius="9" Padding="7,1" Margin="4,0" VerticalAlignment="Center"
+                                    Background="{DynamicResource RowFillActiveBrush}">
+                                <TextBlock Text="{Binding RuleName}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource InfoBrush}" />
+                            </Border>
+                            <TextBlock Text="{Binding FileName}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                        </DockPanel>
+                        <DockPanel Margin="0,7,0,0">
+                            <ContentControl DockPanel.Dock="Left" ContentTemplate="{StaticResource FromTag}" Content="{Binding}" Margin="0,0,8,0" Focusable="False" />
+                            <TextBlock Text="{Binding FromFolder}" FontFamily="Consolas" TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </DockPanel>
+                        <DockPanel Margin="0,5,0,0">
+                            <Border DockPanel.Dock="Left" Width="78" Height="20" CornerRadius="10" Margin="0,0,8,0"
+                                    Background="{Binding VerbBrushKey, Converter={StaticResource BrushFromKey}}">
+                                <TextBlock Text="{Binding VerbTitle}" FontSize="10" FontWeight="ExtraBold" Foreground="White"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Orientation="Horizontal" Visibility="{Binding GoesToTrash, Converter={StaticResource VisibleWhenTrue}}">
+                                <TextBlock Text="&#xE74D;" Style="{StaticResource Glyph}" Margin="0,0,6,0" Foreground="{DynamicResource DangerBrush}" />
+                                <TextBlock Text="Recycle Bin — can be restored with Undo" Foreground="{DynamicResource DangerBrush}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Visibility="{Binding StaysPut, Converter={StaticResource VisibleWhenTrue}}">
+                                <TextBlock Text="&#xE718;" Style="{StaticResource Glyph}" Margin="0,0,6,0" Foreground="{DynamicResource WarningBrush}" />
+                                <TextBlock Text="Stays where it is — see the warning" Foreground="{DynamicResource WarningBrush}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Visibility="{Binding HasDestination, Converter={StaticResource VisibleWhenTrue}}">
+                                <TextBlock Text="{Binding ToFolder}" FontFamily="Consolas" TextTrimming="CharacterEllipsis"
+                                           Foreground="{DynamicResource InfoBrush}" />
+                                <TextBlock Text="{Binding ToName}" FontFamily="Consolas" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                           Foreground="{DynamicResource AccentTextBrush}" />
+                            </StackPanel>
+                        </DockPanel>
+                        <ItemsControl ItemsSource="{Binding Warnings}" Margin="0,6,0,0" Focusable="False"
+                                      Visibility="{Binding HasWarnings, Converter={StaticResource VisibleWhenTrue}}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                        </ItemsControl>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+        </DataTemplate>
+
+        <!-- A summary tile that also filters -->
+        <DataTemplate DataType="{x:Type vm:PreviewChip}">
+            <Button Command="{Binding SelectCommand}" Style="{StaticResource FlatButton}" Margin="0,0,8,0" Padding="0"
+                    ToolTip="{Binding Help}" AutomationProperties.Name="{Binding AccessibleName}">
+                <Border CornerRadius="10" Padding="10,7" BorderThickness="1">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Background" Value="{DynamicResource CardFillBrush}" />
+                            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeBrush}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Active}" Value="True">
+                                    <Setter Property="Background" Value="{DynamicResource RowFillActiveBrush}" />
+                                    <Setter Property="BorderBrush" Value="{DynamicResource AccentTextBrush}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <DockPanel>
+                        <views:IconTile DockPanel.Dock="Left" Margin="0,0,8,0" Background="{Binding BrushKey, Converter={StaticResource BrushFromKey}}" Size="26" Glyph="{Binding Glyph}" />
+                        <StackPanel>
+                            <TextBlock Text="{Binding Value}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <TextBlock Text="{Binding Label}" FontSize="11" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+            </Button>
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type vm:PreviewStepLine}">
+            <DockPanel Margin="0,3">
+                <Border DockPanel.Dock="Left" Width="18" Height="18" CornerRadius="9" Margin="0,0,8,0" VerticalAlignment="Top"
+                        Background="{Binding BrushKey, Converter={StaticResource BrushFromKey}}">
+                    <TextBlock Text="{Binding Number}" FontSize="11" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <TextBlock Text="{Binding Text}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}" />
+            </DockPanel>
+        </DataTemplate>
+
+        <!-- A note in the detail panel -->
+        <DataTemplate x:Key="PanelNote" DataType="{x:Type vm:PreviewNote}">
+            <Border CornerRadius="10" Padding="10" Margin="0,0,0,8" Background="{DynamicResource RowFillBrush}">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Left" Text="{Binding Glyph}" Style="{StaticResource Glyph}" Margin="0,1,8,0" VerticalAlignment="Top"
+                               Foreground="{Binding BrushKey, Converter={StaticResource BrushFromKey}}" />
+                    <TextBlock Text="{Binding Text}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}" />
+                </DockPanel>
+            </Border>
+        </DataTemplate>
+
+        <!-- The detail panel -->
+        <DataTemplate DataType="{x:Type vm:PreviewPanelModel}">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                <StackPanel Margin="16">
+                    <TextBlock Text="{Binding FileName}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="{Binding Meta}" Style="{StaticResource Caption}" Margin="0,2,0,12" />
+
+                    <TextBlock Text="FROM" FontSize="10" FontWeight="ExtraBold" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <TextBlock Text="{Binding FromFolder}" FontFamily="Consolas" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <TextBlock Text="{Binding FileName}" FontFamily="Consolas" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}" />
+
+                    <StackPanel HorizontalAlignment="Center" Margin="0,12">
+                        <TextBlock Text="&#xE74B;" Style="{StaticResource Glyph}" FontSize="20" HorizontalAlignment="Center" Foreground="{DynamicResource AccentTextBrush}" />
+                        <TextBlock Text="{Binding Sentence}" FontSize="12" TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    </StackPanel>
+
+                    <StackPanel Visibility="{Binding GoesToTrash, Converter={StaticResource VisibleWhenTrue}}">
+                        <Border CornerRadius="10" Padding="10" Background="{DynamicResource RowFillBrush}">
+                            <TextBlock Text="Goes to the Recycle Bin. Nothing is deleted for good; you can undo it." FontSize="12" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource DangerBrush}" />
+                        </Border>
+                    </StackPanel>
+                    <StackPanel Visibility="{Binding HasDestination, Converter={StaticResource VisibleWhenTrue}}">
+                        <TextBlock Text="TO" FontSize="10" FontWeight="ExtraBold" Foreground="{DynamicResource InfoBrush}" />
+                        <TextBlock Text="{Binding ToFolder}" FontFamily="Consolas" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource InfoBrush}" />
+                        <TextBlock Text="{Binding ToName}" FontFamily="Consolas" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource AccentTextBrush}" />
+                    </StackPanel>
+
+                    <ItemsControl ItemsSource="{Binding Notes}" ItemTemplate="{StaticResource PanelNote}" Margin="0,12,0,0" Focusable="False" />
+
+                    <StackPanel Margin="0,4,0,8" Visibility="{Binding ShowsSteps, Converter={StaticResource VisibleWhenTrue}}">
+                        <TextBlock Text="Steps, in order" FontSize="12" FontWeight="Bold" Margin="0,0,0,4" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <ItemsControl ItemsSource="{Binding Steps}" Focusable="False" />
+                    </StackPanel>
+
+                    <DockPanel Margin="0,8,0,0">
+                        <Button DockPanel.Dock="Left" Content="Show in Explorer" Command="{Binding ShowInExplorerCommand}" />
+                        <Button DockPanel.Dock="Right" Content="Run" Command="{Binding RunCommand}" Style="{DynamicResource AccentButtonStyle}" Margin="8,0,0,0" />
+                        <Button DockPanel.Dock="Right" Content="Discard" Command="{Binding DiscardCommand}" HorizontalAlignment="Right"
+                                ToolTip="Remove this item from the list without changing any file" />
+                    </DockPanel>
+                </StackPanel>
+            </ScrollViewer>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <DockPanel>
+        <!-- What was found after a scan, and what to do next. -->
+        <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Margin="0,0,0,12"
+                Visibility="{Binding ShowsScanGuide, Converter={StaticResource VisibleWhenTrue}}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Got it" Command="{Binding DismissGuideCommand}" VerticalAlignment="Center"
+                        ToolTip="Hide this guide" />
+                <StackPanel>
+                    <TextBlock Text="{Binding ScanGuideText}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <WrapPanel Margin="0,6,0,0">
+                        <TextBlock Text="1  Check each file's FROM → TO" Style="{StaticResource Caption}" Margin="0,0,18,0" />
+                        <TextBlock Text="2  Tick the ones you want (or none)" Style="{StaticResource Caption}" Margin="0,0,18,0" />
+                        <TextBlock Text="3  Press Run Selected or Run All" Style="{StaticResource Caption}" />
+                    </WrapPanel>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Scanning -->
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460"
+                    Visibility="{Binding ShowsScanning, Converter={StaticResource VisibleWhenTrue}}">
+            <TextBlock Text="Scanning your folders…" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}" />
+            <TextBlock Text="Nothing is moved while simulating. Results appear here when the scan finishes; the banner above shows how far it is."
+                       Style="{StaticResource Caption}" FontSize="13" TextAlignment="Center" Margin="0,8,0,0" />
+        </StackPanel>
+
+        <!-- Nothing waiting -->
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460"
+                    Visibility="{Binding ShowsEmpty, Converter={StaticResource VisibleWhenTrue}}">
+            <TextBlock Text="&#xE930;" Style="{StaticResource Glyph}" FontSize="48" HorizontalAlignment="Center" Foreground="{DynamicResource DoneBrush}" />
+            <TextBlock Text="Nothing is waiting" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,10,0,0"
+                       Foreground="{DynamicResource TextPrimaryBrush}" />
+            <TextBlock Text="Rules in preview mode and simulations show here, with exactly where each file would go, before anything moves."
+                       Style="{StaticResource Caption}" FontSize="13" TextAlignment="Center" Margin="0,8,0,14" />
+            <Button Content="Simulate All Folders" Command="{Binding SimulateAllCommand}" Style="{DynamicResource AccentButtonStyle}" HorizontalAlignment="Center" />
+        </StackPanel>
+
+        <!-- The list -->
+        <DockPanel Visibility="{Binding ShowsList, Converter={StaticResource VisibleWhenTrue}}">
+            <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Chips}" Margin="0,0,0,10" Focusable="False">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+            </ItemsControl>
+
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                <Button DockPanel.Dock="Right" Content="{Binding SelectAllTitle}" Command="{Binding ToggleSelectAllCommand}" Margin="8,0,0,0" />
+                <Button DockPanel.Dock="Right" Content="{Binding CollapseAllTitle}" Command="{Binding ToggleCollapseAllCommand}" Margin="8,0,0,0"
+                        ToolTip="Fold or unfold every group" />
+                <ComboBox DockPanel.Dock="Right" ItemsSource="{x:Static vm:PreviewModel.Groupings}" DisplayMemberPath="Title" SelectedValuePath="Value"
+                          SelectedValue="{Binding Grouping}" MinWidth="130" AutomationProperties.Name="Group by"
+                          ToolTip="Group the list by where files go, by rule, or by the folder they're in now" />
+                <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" views:Hint.Text="Search file, rule or destination"
+                         Margin="0,0,8,0" AutomationProperties.Name="Search waiting items" />
+            </DockPanel>
+
+            <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+                <Button DockPanel.Dock="Right" Content="{Binding RunAllTitle}" Command="{Binding RunAllCommand}" Style="{DynamicResource AccentButtonStyle}"
+                        Margin="8,0,0,0" ToolTip="Do what's shown for every item in the list. Every step can be undone." />
+                <Button DockPanel.Dock="Right" Content="{Binding RunSelectedTitle}" Command="{Binding RunSelectedCommand}" Margin="8,0,0,0"
+                        ToolTip="Do what's shown for the ticked items only. Every step can be undone." />
+                <Button DockPanel.Dock="Right" Content="Discard Selected" Command="{Binding DiscardSelectedCommand}" Margin="8,0,0,0"
+                        ToolTip="Remove the ticked items from this list without changing any file" />
+                <Button DockPanel.Dock="Left" Content="Simulate All Folders" Command="{Binding SimulateAllCommand}" Margin="0,0,12,0"
+                        ToolTip="Look at every watched folder again and list what would happen. Nothing moves." />
+                <TextBlock Text="{Binding BottomText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextSecondaryBrush}" />
+            </DockPanel>
+
+            <Border DockPanel.Dock="Right" Style="{StaticResource Card}" Width="340" Margin="14,0,0,0" Padding="0"
+                    Visibility="{Binding Panel, Converter={StaticResource VisibleWhenSet}}">
+                <ContentControl Content="{Binding Panel}" Focusable="False" />
+            </Border>
+
+            <Border Style="{StaticResource Card}" Padding="10">
+                <Grid>
+                    <ListBox ItemsSource="{Binding Entries}" SelectedItem="{Binding SelectedEntry, Mode=TwoWay}" ItemContainerStyle="{StaticResource PlainItem}"
+                             Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Stretch"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.ScrollUnit="Pixel"
+                             AutomationProperties.Name="Waiting items" />
+                    <TextBlock Text="Nothing matches this filter." Style="{StaticResource Caption}" FontSize="13" HorizontalAlignment="Center"
+                               VerticalAlignment="Top" Margin="0,24"
+                               Visibility="{Binding ShowsNoMatches, Converter={StaticResource VisibleWhenTrue}}" />
+                </Grid>
+            </Border>
+        </DockPanel>
+    </DockPanel>
+</UserControl>

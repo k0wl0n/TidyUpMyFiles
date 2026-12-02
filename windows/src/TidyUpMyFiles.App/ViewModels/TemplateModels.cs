@@ -1,0 +1,150 @@
+using TidyUpMyFiles.Core.Engine;
+using TidyUpMyFiles.Core.Storage;
+
+namespace TidyUpMyFiles.App.ViewModels;
+
+/// <summary>Icon and colour of each ready-made rule (Segoe Fluent Icons glyph, Theme.xaml brush).</summary>
+public static class TemplateStyle
+{
+    public static string Glyph(string id) => id switch
+    {
+        "screenshots" => "",
+        "old-installers" => "",
+        "images" => "",
+        "pdf" => "",
+        "archives" => "",
+        "duplicates" => "",
+        "documents" => "",
+        "spreadsheets" => "",
+        "presentations" => "",
+        "videos" => "",
+        "audio" => "",
+        "code" => "",
+        "ebooks" => "",
+        "fonts" => "",
+        _ => "",
+    };
+
+    public static string BrushKey(string id) => id switch
+    {
+        "screenshots" or "documents" => "SectionRulesBrush",
+        "old-installers" or "duplicates" => "SectionSmartTrashBrush",
+        "images" or "spreadsheets" => "SectionActivityBrush",
+        "pdf" or "presentations" => "SectionPreviewBrush",
+        "archives" or "fonts" => "SectionAiBrush",
+        "videos" => "TemplateVideosBrush",
+        "audio" => "TemplateAudioBrush",
+        "code" => "SectionGeneralBrush",
+        "ebooks" => "TemplateEbooksBrush",
+        _ => "SectionOverviewBrush",
+    };
+
+    /// <summary>The card's description, naming the folder the rule would be added to.</summary>
+    public static string Detail(Template template, string? target)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+        if (target is null || PathTools.SamePath(PathTools.ExpandTilde(target), PathTools.ExpandTilde(template.FolderPath)))
+        {
+            return template.Detail;
+        }
+
+        var place = PathTools.ForDisplay(target);
+        return template.Detail
+            .Replace($"in {PathTools.ForDisplay(ScreenshotLocation.FolderPath)} (where your Windows saves them)", $"in {place}", StringComparison.Ordinal)
+            .Replace("in Downloads", $"in {place}", StringComparison.Ordinal);
+    }
+
+    /// <summary>Menu entries: add a ready-made rule to its usual folder, any watched folder, or a folder picked now.</summary>
+    public static IReadOnlyList<MenuEntry> AddToFolderEntries(AppModel model, Template template)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(template);
+        var usual = FolderPaths.Stored(PathTools.ExpandTilde(template.FolderPath));
+        var paths = new[] { usual }.Concat(model.Config.Folders.Select(folder => folder.Path)
+            .Where(path => !PathTools.SamePath(PathTools.ExpandTilde(path), PathTools.ExpandTilde(usual))));
+        List<MenuEntry> entries = [MenuEntry.Header($"Add “{template.Title}” to")];
+        foreach (var path in paths)
+        {
+            var added = model.IsInstalled(template, path);
+            var label = PathTools.ForDisplay(path);
+            entries.Add(new MenuEntry(added ? $"{label} ✓" : label, () => model.Install(template, path), Enabled: !added));
+        }
+
+        entries.Add(MenuEntry.Separator);
+        entries.Add(new MenuEntry("Another Folder…", () => model.InstallInPickedFolder(template)));
+        return entries;
+    }
+}
+
+/// <summary>A ready-made rule card; <c>target</c> null adds the rule to its usual folder.</summary>
+public sealed class TemplateCardModel
+{
+    private readonly AppModel model;
+
+    public TemplateCardModel(AppModel model, Template template, string? target)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(template);
+        this.model = model;
+        Template = template;
+        Target = target;
+        TargetPath = target ?? template.FolderPath;
+        TargetName = PathTools.ForDisplay(TargetPath);
+        AddCommand = new RelayCommand(Add);
+        MoreMenu = new MenuSource(() => TemplateStyle.AddToFolderEntries(model, template));
+    }
+
+    public Template Template { get; }
+
+    public string? Target { get; }
+
+    public string TargetPath { get; }
+
+    public string TargetName { get; }
+
+    public string Title => Template.Title;
+
+    public string Detail => TemplateStyle.Detail(Template, Target);
+
+    public string Glyph => TemplateStyle.Glyph(Template.Id);
+
+    public string BrushKey => TemplateStyle.BrushKey(Template.Id);
+
+    public bool AddedHere => model.IsInstalled(Template, TargetPath);
+
+    public string AddedLabel => Target is null ? "Added" : "Added here";
+
+    public string AddedName => $"{Template.Title} already added to {TargetName}";
+
+    public string AddTitle => $"Add to {TargetName}";
+
+    public string AddName => $"Add {Template.Title} to {TargetName}";
+
+    public string AddHelp => $"Add this rule to {TargetName} in preview mode";
+
+    public string MoreTitle => AddedHere ? "Other folder" : "More";
+
+    /// <summary>"In ~\Downloads · ~\Documents": where this rule is already used.</summary>
+    public string? UsedInText
+    {
+        get
+        {
+            var paths = model.FoldersHaving(Template).Select(folder => folder.DisplayPath).ToList();
+            if (paths.Count == 0)
+            {
+                return null;
+            }
+
+            var more = paths.Count > 3 ? $" +{paths.Count - 3}" : "";
+            return "In " + string.Join(" · ", paths.Take(3)) + more;
+        }
+    }
+
+    public string UsedInName => "Already used in " + string.Join(", ", model.FoldersHaving(Template).Select(folder => folder.DisplayPath));
+
+    public RelayCommand AddCommand { get; }
+
+    public MenuSource MoreMenu { get; }
+
+    public void Add() => model.Install(Template, TargetPath);
+}

@@ -1,0 +1,12 @@
+version: 1
+folders:
+  - path: ~/Downloads
+    rules:
+      - name: Colors
+        when:
+          any:
+            - color: orange
+            - color: 4
+            - color: Red
+        do:
+          - trash: true

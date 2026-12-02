@@ -1,0 +1,10 @@
+{
+  "note": "",
+  "now": "2026-01-01T00:00:00Z",
+  "timeZone": "UTC",
+  "facts": {
+    "path": "~/Downloads/x.txt"
+  },
+  "rulesYaml": "version: 1\nfolders:\n  - path: ~/Downloads\n    rules:\n      - name: gt_zero\n        continue_matching: true\n        when: { age_days: { gt: 0 } }\n        do:\n          - add_tags: [hit]\n      - name: lt_big\n        continue_matching: true\n        when: { age_days: { lt: 99999 } }\n        do:\n          - add_tags: [hit]\n",
+  "expected": []
+}

@@ -1,0 +1,32 @@
+{
+  "note": "",
+  "now": "2026-01-01T00:00:00Z",
+  "timeZone": "UTC",
+  "facts": {
+    "path": "~/Downloads/Stuff",
+    "size": 0,
+    "created": "2025-12-22T00:00:00Z",
+    "modified": "2025-12-30T12:00:00Z",
+    "added": "2025-12-22T00:00:00Z",
+    "isDirectory": true
+  },
+  "rulesYaml": "version: 1\nfolders:\n  - path: ~/Downloads\n    rules:\n      - name: folder\n        continue_matching: true\n        when: { kind: folder }\n        do:\n          - add_tags: [hit]\n      - name: is_folder\n        continue_matching: true\n        when: { is_folder: true }\n        do:\n          - add_tags: [hit]\n      - name: not_folder\n        continue_matching: true\n        when: { is_folder: false }\n        do:\n          - add_tags: [hit]\n",
+  "expected": [
+    {
+      "rule": "folder",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    },
+    {
+      "rule": "is_folder",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    }
+  ]
+}

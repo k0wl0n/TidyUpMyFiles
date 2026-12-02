@@ -1,0 +1,11 @@
+version: 1
+folders:
+  - path: ~/Downloads
+    rules:
+      - name: Tags
+        when:
+          all:
+            - tag: Work
+            - tag: { has: Work, lacks: Keep }
+        do:
+          - trash: true

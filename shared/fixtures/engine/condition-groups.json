@@ -1,0 +1,47 @@
+{
+  "note": "",
+  "now": "2026-01-01T00:00:00Z",
+  "timeZone": "UTC",
+  "facts": {
+    "path": "~/Downloads/Report Final.pdf",
+    "size": 5000,
+    "created": "2025-12-22T00:00:00Z",
+    "modified": "2025-12-30T12:00:00Z",
+    "added": "2025-12-22T00:00:00Z"
+  },
+  "rulesYaml": "version: 1\nfolders:\n  - path: ~/Downloads\n    rules:\n      - name: image_or_pdf_not_keep\n        continue_matching: true\n        when: { all: [ { any: [ { kind: image }, { kind: pdf } ] }, { not: { name: keep } } ] }\n        do:\n          - add_tags: [hit]\n      - name: excluded_by_not\n        continue_matching: true\n        when: { all: [ { kind: pdf }, { not: { name: final } } ] }\n        do:\n          - add_tags: [hit]\n      - name: empty_all\n        continue_matching: true\n        when: { all: [] }\n        do:\n          - add_tags: [hit]\n      - name: empty_any\n        continue_matching: true\n        when: { any: [] }\n        do:\n          - add_tags: [hit]\n      - name: not_any\n        continue_matching: true\n        when: { not: { any: [ { kind: image }, { kind: video } ] } }\n        do:\n          - add_tags: [hit]\n      - name: nested_not_not\n        continue_matching: true\n        when: { not: { not: { kind: pdf } } }\n        do:\n          - add_tags: [hit]\n",
+  "expected": [
+    {
+      "rule": "image_or_pdf_not_keep",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    },
+    {
+      "rule": "empty_all",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    },
+    {
+      "rule": "not_any",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    },
+    {
+      "rule": "nested_not_not",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    }
+  ]
+}

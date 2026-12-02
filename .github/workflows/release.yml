@@ -1,7 +1,8 @@
 name: release
 
 # Actions → release → Run workflow. "auto" picks the version from Conventional Commits since the last
-# tag (see scripts/next-version.sh) and does nothing when there's nothing to release.
+# tag (see macos/scripts/next-version.sh) and does nothing when there's nothing to release. The macOS job
+# publishes the release; the Windows job then adds its zips to it.
 on:
   workflow_dispatch:
     inputs:
@@ -21,6 +22,9 @@ concurrency:
 jobs:
   release:
     runs-on: macos-15
+    defaults:
+      run:
+        working-directory: macos
     permissions:
       contents: write
       id-token: write
@@ -67,8 +71,8 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
-            build/TidyUpMyFiles-${{ steps.version.outputs.version }}.dmg
-            build/tidyup-${{ steps.version.outputs.version }}-macos-universal.tar.gz
+            macos/build/TidyUpMyFiles-${{ steps.version.outputs.version }}.dmg
+            macos/build/tidyup-${{ steps.version.outputs.version }}-macos-universal.tar.gz
 
       - name: Tag and publish the release
         if: steps.version.outputs.tag != ''
@@ -86,6 +90,61 @@ jobs:
             "build/TidyUpMyFiles-$VERSION.dmg" \
             "build/tidyup-$VERSION-macos-universal.tar.gz" \
             build/checksums.txt
+
+  # Runs after the macOS job has tagged the release, with the same tag and version, and adds the Windows
+  # zips to that release. Unsigned: with a code-signing certificate, sign the exes before publish.ps1 zips them.
+  windows:
+    needs: release
+    if: needs.release.outputs.tag != ''
+    runs-on: windows-2025
+    defaults:
+      run:
+        working-directory: windows
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ needs.release.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release.outputs.tag }}
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: windows/global.json
+
+      - name: Restore with the committed lockfiles
+        run: dotnet restore --locked-mode
+
+      - name: Test
+        run: dotnet test -c Release
+
+      - name: Build the installers and zips
+        run: ./scripts/publish.ps1
+
+      - name: Record build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            windows/artifacts/TidyUpMyFiles-${{ needs.release.outputs.version }}-windows-x64.msi
+            windows/artifacts/TidyUpMyFiles-${{ needs.release.outputs.version }}-windows-arm64.msi
+            windows/artifacts/TidyUpMyFiles-${{ needs.release.outputs.version }}-windows-x64.zip
+            windows/artifacts/TidyUpMyFiles-${{ needs.release.outputs.version }}-windows-arm64.zip
+
+      - name: Add the installers and zips to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: |
+          gh release upload "$env:TAG" --clobber `
+            "artifacts/TidyUpMyFiles-$env:VERSION-windows-x64.msi" `
+            "artifacts/TidyUpMyFiles-$env:VERSION-windows-arm64.msi" `
+            "artifacts/TidyUpMyFiles-$env:VERSION-windows-x64.zip" `
+            "artifacts/TidyUpMyFiles-$env:VERSION-windows-arm64.zip" `
+            artifacts/SHA256SUMS.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   homebrew:
     needs: release
@@ -118,9 +177,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p build
-          gh release download "v$VERSION" --pattern checksums.txt --dir build --repo "$GITHUB_REPOSITORY"
-          scripts/render-homebrew.sh "$VERSION" "$GITHUB_REPOSITORY" homebrew-tap
+          mkdir -p macos/build
+          gh release download "v$VERSION" --pattern checksums.txt --dir macos/build --repo "$GITHUB_REPOSITORY"
+          macos/scripts/render-homebrew.sh "$VERSION" "$GITHUB_REPOSITORY" "$GITHUB_WORKSPACE/homebrew-tap"
           cd homebrew-tap
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

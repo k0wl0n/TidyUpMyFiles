@@ -1,0 +1,140 @@
+<UserControl x:Class="TidyUpMyFiles.App.Views.ConditionEditor"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:TidyUpMyFiles.App.ViewModels"
+             xmlns:views="clr-namespace:TidyUpMyFiles.App.Views"
+             Focusable="False">
+    <!-- Edits a condition tree (DataContext: ConditionRootModel): AND/OR groups, NOT, and single tests, nested to any depth. -->
+    <UserControl.Resources>
+        <!-- AND / OR group: its type, an Add menu, and the conditions inside. -->
+        <DataTemplate DataType="{x:Type vm:GroupConditionModel}">
+            <StackPanel>
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="&#xE711;" Style="{StaticResource IconButton}" Command="{Binding DeleteCommand}"
+                            AutomationProperties.Name="Delete" Visibility="{Binding CanDelete, Converter={StaticResource VisibleWhenTrue}}" />
+                    <Button DockPanel.Dock="Right" views:DropDown.Menu="{Binding AddMenu}" AutomationProperties.Name="Add" Margin="8,0,0,0"
+                            ToolTip="Add a condition or a group">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" Margin="0,0,6,0" />
+                            <TextBlock Text="Add" />
+                        </StackPanel>
+                    </Button>
+                    <ComboBox ItemsSource="{x:Static vm:GroupConditionModel.GroupTypes}" DisplayMemberPath="Title" SelectedValuePath="Value"
+                              SelectedValue="{Binding IsAll}" HorizontalAlignment="Left" AutomationProperties.Name="Group type" />
+                </DockPanel>
+                <TextBlock Text="{Binding EmptyText}" Style="{StaticResource Caption}" Margin="0,6,0,0"
+                           Visibility="{Binding IsEmpty, Converter={StaticResource VisibleWhenTrue}}" />
+                <ItemsControl ItemsSource="{Binding Children}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Background="{DynamicResource RowFillBrush}" CornerRadius="8" Padding="8" Margin="0,8,0,0">
+                                <ContentControl Content="{Binding}" Focusable="False" />
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </DataTemplate>
+
+        <!-- NOT: none of what is inside may be true. -->
+        <DataTemplate DataType="{x:Type vm:NotConditionModel}">
+            <StackPanel>
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="&#xE711;" Style="{StaticResource IconButton}" Command="{Binding DeleteCommand}"
+                            AutomationProperties.Name="Delete" Visibility="{Binding CanDelete, Converter={StaticResource VisibleWhenTrue}}" />
+                    <Button DockPanel.Dock="Right" Content="Remove NOT" Style="{StaticResource LinkButton}" Command="{Binding RemoveNotCommand}"
+                            VerticalAlignment="Center" />
+                    <Border CornerRadius="8" Padding="6,1" Background="{DynamicResource RowFillActiveBrush}" VerticalAlignment="Center">
+                        <TextBlock Text="NOT" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource DangerBrush}" />
+                    </Border>
+                    <TextBlock Text="none of this may be true" Style="{StaticResource Caption}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                </DockPanel>
+                <ContentControl Content="{Binding Inner}" Focusable="False" Margin="16,8,0,0" />
+            </StackPanel>
+        </DataTemplate>
+
+        <!-- One test: its type, its inputs, and a menu to wrap it in a group or NOT. -->
+        <DataTemplate DataType="{x:Type vm:LeafConditionModel}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="&#xE711;" Style="{StaticResource IconButton}" Command="{Binding DeleteCommand}"
+                        AutomationProperties.Name="Delete" VerticalAlignment="Top"
+                        Visibility="{Binding CanDelete, Converter={StaticResource VisibleWhenTrue}}" />
+                <Button DockPanel.Dock="Right" Content="&#xE712;" Style="{StaticResource IconButton}" views:DropDown.Menu="{Binding MoreMenu}"
+                        AutomationProperties.Name="More options" VerticalAlignment="Top" />
+                <ComboBox DockPanel.Dock="Left" ItemsSource="{x:Static vm:LeafConditionModel.Types}" DisplayMemberPath="Title"
+                          SelectedValuePath="Value" SelectedValue="{Binding Type}" Width="170" VerticalAlignment="Top"
+                          AutomationProperties.Name="Condition type" />
+                <StackPanel Margin="8,0,0,0">
+                    <ContentControl Content="{Binding Fields}" Focusable="False" />
+                    <TextBlock Text="{Binding Fields.Error}" Style="{StaticResource ErrorText}"
+                               Visibility="{Binding Fields.Error, Converter={StaticResource VisibleWhenSet}}" />
+                </StackPanel>
+            </DockPanel>
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type vm:TextFieldsModel}">
+            <DockPanel>
+                <ComboBox DockPanel.Dock="Left" ItemsSource="{x:Static vm:TextFieldsModel.Operators}" DisplayMemberPath="Title"
+                          SelectedValuePath="Value" SelectedValue="{Binding Operator}" AutomationProperties.Name="Comparison" />
+                <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" MinWidth="120" Margin="8,0,0,0"
+                         views:Hint.Text="text" AutomationProperties.Name="Text to compare" />
+            </DockPanel>
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type vm:KindFieldsModel}">
+            <ComboBox ItemsSource="{x:Static vm:KindFieldsModel.Kinds}" DisplayMemberPath="Title" SelectedValuePath="Value"
+                      SelectedValue="{Binding Kind}" HorizontalAlignment="Left" MinWidth="140" AutomationProperties.Name="Kind" />
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type vm:SizeFieldsModel}">
+            <StackPanel Orientation="Horizontal">
+                <ComboBox ItemsSource="{x:Static vm:SizeFieldsModel.Comparisons}" DisplayMemberPath="Title" SelectedValuePath="Value"
+                          SelectedValue="{Binding IsGreater}" AutomationProperties.Name="Larger or smaller" />
+                <TextBox Text="{Binding AmountText, UpdateSourceTrigger=PropertyChanged}" Width="80" Margin="8,0"
+                         AutomationProperties.Name="Size" />
+                <ComboBox ItemsSource="{x:Static vm:SizeFieldsModel.Units}" DisplayMemberPath="Title" SelectedValuePath="Value"
+                          SelectedValue="{Binding Unit}" AutomationProperties.Name="Unit" />
+            </StackPanel>
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type vm:NumberFieldsModel}">
+            <StackPanel Orientation="Horizontal">
+                <ComboBox ItemsSource="{x:Static vm:NumberFieldsModel.Comparisons}" DisplayMemberPath="Title" SelectedValuePath="Value"
+                          SelectedValue="{Binding IsGreater}" AutomationProperties.Name="More or less" />
+                <TextBox Text="{Binding AmountText, UpdateSourceTrigger=PropertyChanged}" Width="80" Margin="8,0"
+                         AutomationProperties.Name="{Binding AmountName}" />
+                <TextBlock Text="{Binding UnitLabel}" Style="{StaticResource Caption}" VerticalAlignment="Center" />
+            </StackPanel>
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type vm:DateFieldsModel}">
+            <StackPanel Orientation="Horizontal">
+                <ComboBox ItemsSource="{x:Static vm:DateFieldsModel.Operators}" DisplayMemberPath="Title" SelectedValuePath="Value"
+                          SelectedValue="{Binding Operator}" AutomationProperties.Name="Date comparison" />
+                <StackPanel Orientation="Horizontal" Visibility="{Binding ShowsDays, Converter={StaticResource VisibleWhenTrue}}">
+                    <TextBox Text="{Binding DaysText, UpdateSourceTrigger=PropertyChanged}" Width="70" Margin="8,0"
+                             AutomationProperties.Name="Days" />
+                    <TextBlock Text="days" Style="{StaticResource Caption}" VerticalAlignment="Center" />
+                </StackPanel>
+                <DatePicker SelectedDate="{Binding Day}" Margin="8,0,0,0" AutomationProperties.Name="Day"
+                            Visibility="{Binding ShowsDay, Converter={StaticResource VisibleWhenTrue}}" />
+            </StackPanel>
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type vm:TagFieldsModel}">
+            <DockPanel>
+                <ComboBox DockPanel.Dock="Left" ItemsSource="{x:Static vm:TagFieldsModel.Comparisons}" DisplayMemberPath="Title"
+                          SelectedValuePath="Value" SelectedValue="{Binding Has}" AutomationProperties.Name="Has or doesn't have" />
+                <TextBox Text="{Binding Tag, UpdateSourceTrigger=PropertyChanged}" MinWidth="120" Margin="8,0,0,0"
+                         views:Hint.Text="Tag" AutomationProperties.Name="Tag" />
+            </DockPanel>
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type vm:FlagFieldsModel}">
+            <ComboBox ItemsSource="{Binding Choices}" DisplayMemberPath="Title" SelectedValuePath="Value" SelectedValue="{Binding Value}"
+                      HorizontalAlignment="Left" AutomationProperties.Name="Answer" />
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <ContentControl Content="{Binding Node}" Focusable="False" />
+</UserControl>

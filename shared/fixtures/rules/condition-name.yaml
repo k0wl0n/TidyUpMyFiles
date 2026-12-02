@@ -1,0 +1,11 @@
+version: 1
+folders:
+  - path: ~/Downloads
+    rules:
+      - name: Name tests
+        when:
+          all:
+            - name: { contains: "a", starts_with: "b", ends_with: "c", equals: "d", regex: '\d+', glob: "*.jpg", case_sensitive: true }
+            - name: plain text means contains
+        do:
+          - trash: true

@@ -1,0 +1,39 @@
+{
+  "note": "",
+  "now": "2026-01-01T00:00:00Z",
+  "timeZone": "UTC",
+  "facts": {
+    "path": "~/Downloads/backup.tar.gz",
+    "size": 5000,
+    "created": "2025-12-22T00:00:00Z",
+    "modified": "2025-12-30T12:00:00Z",
+    "added": "2025-12-22T00:00:00Z"
+  },
+  "rulesYaml": "version: 1\nfolders:\n  - path: ~/Downloads\n    rules:\n      - name: compound\n        continue_matching: true\n        when: { extension: [tar.gz] }\n        do:\n          - add_tags: [hit]\n      - name: dotted_upper\n        continue_matching: true\n        when: { extension: [\".GZ\"] }\n        do:\n          - add_tags: [hit]\n      - name: second_in_list\n        continue_matching: true\n        when: { extension: [zip, gz] }\n        do:\n          - add_tags: [hit]\n      - name: not_suffix\n        continue_matching: true\n        when: { extension: [targz] }\n        do:\n          - add_tags: [hit]\n      - name: other\n        continue_matching: true\n        when: { extension: [zip] }\n        do:\n          - add_tags: [hit]\n",
+  "expected": [
+    {
+      "rule": "compound",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    },
+    {
+      "rule": "dotted_upper",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    },
+    {
+      "rule": "second_in_list",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+version: 1
+folders:
+  - path: ~/Downloads
+    rules:
+      - name: Quoted names are folders
+        mode: live
+        when: { kind: other }
+        do:
+          - archive: "true"
+          - extract: "yes"

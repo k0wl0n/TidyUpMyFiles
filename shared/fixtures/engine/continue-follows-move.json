@@ -1,0 +1,33 @@
+{
+  "note": "the next rule is planned from where the previous rule put the file",
+  "now": "2026-01-01T00:00:00Z",
+  "timeZone": "UTC",
+  "facts": {
+    "path": "~/Downloads/Report Final.pdf",
+    "size": 5000,
+    "created": "2025-12-22T00:00:00Z",
+    "modified": "2025-12-30T12:00:00Z",
+    "added": "2025-12-22T00:00:00Z"
+  },
+  "rulesYaml": "version: 1\nfolders:\n  - path: ~/Downloads\n    rules:\n      - name: Move\n        continue_matching: true\n        when: { kind: pdf }\n        do:\n          - move: ~/Archive\n      - name: Rename\n        when: { all: [] }\n        do:\n          - rename: \"x {name}.{ext}\"\n",
+  "expected": [
+    {
+      "rule": "Move",
+      "steps": [
+        {
+          "verb": "move",
+          "target": "~/Archive/Report Final.pdf"
+        }
+      ]
+    },
+    {
+      "rule": "Rename",
+      "steps": [
+        {
+          "verb": "rename",
+          "target": "~/Archive/x Report Final.pdf"
+        }
+      ]
+    }
+  ]
+}

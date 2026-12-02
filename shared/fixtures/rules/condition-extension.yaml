@@ -1,0 +1,11 @@
+version: 1
+folders:
+  - path: ~/Downloads
+    rules:
+      - name: Extension
+        when:
+          any:
+            - extension: [jpg, png, tar.gz]
+            - extension: pdf
+        do:
+          - trash: true

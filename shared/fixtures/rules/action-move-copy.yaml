@@ -1,0 +1,17 @@
+version: 1
+folders:
+  - path: ~/Downloads
+    rules:
+      - name: Move and copy
+        mode: live
+        allow_overwrite: true
+        when: { kind: other }
+        do:
+          - move: ~/Archive/{added.year}
+            create_folders: false
+            on_conflict: overwrite
+          - copy: /tmp/backup
+          - move: ~/Out
+            on_conflict: rename_existing
+          - copy: ~/Elsewhere
+            on_conflict: skip

@@ -1,0 +1,11 @@
+version: 1
+folders:
+  - path: ~/Downloads
+    rules:
+      - name: Trash and open
+        mode: live
+        allow_overwrite: true
+        when: { kind: other }
+        do:
+          - open: true
+          - trash: true

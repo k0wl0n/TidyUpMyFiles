@@ -1,0 +1,32 @@
+{
+  "note": "",
+  "now": "2026-01-01T00:00:00Z",
+  "timeZone": "UTC",
+  "facts": {
+    "path": "~/Downloads/Report Final.pdf",
+    "size": 5000,
+    "created": "2025-12-22T00:00:00Z",
+    "modified": "2025-12-30T12:00:00Z",
+    "added": "2025-12-22T00:00:00Z",
+    "textContent": "Invoice 2026 total due"
+  },
+  "rulesYaml": "version: 1\nfolders:\n  - path: ~/Downloads\n    rules:\n      - name: contains\n        continue_matching: true\n        when: { contents: { contains: \"TOTAL\" } }\n        do:\n          - add_tags: [hit]\n      - name: regex_case_sensitive\n        continue_matching: true\n        when: { contents: { regex: 'Invoice \\d+', case_sensitive: true } }\n        do:\n          - add_tags: [hit]\n      - name: regex_case_mismatch\n        continue_matching: true\n        when: { contents: { regex: 'inv\\d+', case_sensitive: true } }\n        do:\n          - add_tags: [hit]\n",
+  "expected": [
+    {
+      "rule": "contains",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    },
+    {
+      "rule": "regex_case_sensitive",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    }
+  ]
+}

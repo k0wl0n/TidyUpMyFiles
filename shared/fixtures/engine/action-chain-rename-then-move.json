@@ -1,0 +1,31 @@
+{
+  "note": "each step starts from the previous step's result",
+  "now": "2026-01-01T00:00:00Z",
+  "timeZone": "UTC",
+  "facts": {
+    "path": "~/Downloads/invoice.pdf",
+    "size": 5000,
+    "created": "2025-12-22T00:00:00Z",
+    "modified": "2025-12-30T12:00:00Z",
+    "added": "2025-12-22T00:00:00Z"
+  },
+  "rulesYaml": "version: 1\nfolders:\n  - path: ~/Downloads\n    rules:\n      - name: Chain\n        when: { kind: pdf }\n        do:\n          - rename: \"{added:yyyy-MM-dd} {name}.{ext}\"\n          - move: \"PDF/{added.year}\"\n          - add_tags: [filed]\n",
+  "expected": [
+    {
+      "rule": "Chain",
+      "steps": [
+        {
+          "verb": "rename",
+          "target": "~/Downloads/2025-12-22 invoice.pdf"
+        },
+        {
+          "verb": "move",
+          "target": "~/Downloads/PDF/2025/2025-12-22 invoice.pdf"
+        },
+        {
+          "verb": "add_tags"
+        }
+      ]
+    }
+  ]
+}

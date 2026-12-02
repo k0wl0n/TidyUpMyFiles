@@ -13,16 +13,17 @@ Thanks for helping make TidyUpMyFiles better! Bug reports, ideas and pull reques
 Requirements: macOS 13 or later, Xcode 16 or later (Swift 5.9+).
 
 ```sh
+cd macos
 swift build
 swift test
-./scripts/build-app.sh      # TidyUpMyFiles.app and the tidyup command in ./build
+./scripts/build-app.sh      # TidyUpMyFiles.app and the tidyup command in macos/build
 ```
 
 Try changes safely with demo mode, which keeps `~`, the Trash, settings and logs inside a throwaway folder:
 
 ```sh
 mkdir -p /tmp/tidyup-demo/Downloads        # put some sample files in here
-TIDYUP_DEMO_HOME=/tmp/tidyup-demo "$(swift build --show-bin-path)/TidyUpMyFilesApp"
+(cd macos && TIDYUP_DEMO_HOME=/tmp/tidyup-demo "$(swift build --show-bin-path)/TidyUpMyFilesApp")
 ```
 
 ## Rules for changes
@@ -31,7 +32,7 @@ TIDYUP_DEMO_HOME=/tmp/tidyup-demo "$(swift build --show-bin-path)/TidyUpMyFilesA
   touch system folders, `~/Library`, `.git` folders or app bundles.
 - **Tests use temporary folders only**, never the real home folder or the real Trash.
 - **No new warnings.** The package builds with strict concurrency checking.
-- **Dependencies** are pinned to exact versions in `Package.resolved`; new ones need a good reason.
+- **Dependencies** are pinned to exact versions in `macos/Package.resolved`; new ones need a good reason.
 - **Commits** follow [Conventional Commits](https://www.conventionalcommits.org): lowercase and
   imperative, e.g. `fix(preview): keep the folded state after a rescan`.
 - Update the docs when behaviour changes. If a screen changes, mention it in the pull request; the
@@ -46,7 +47,7 @@ anything else alone → no release). The workflow tests, builds the DMG and comm
 build provenance, tags `vX.Y.Z` and publishes the GitHub release with notes. If the `HOMEBREW_TAP_TOKEN`
 secret is set (a fine-grained token with Contents read/write on `homebrew-tap` only), it also updates
 `Formula/tidyup.rb` and `Casks/tidyupmyfiles.rb` there. Check what the next version would be locally with
-`scripts/next-version.sh`.
+`macos/scripts/next-version.sh`.
 
 ## License
 

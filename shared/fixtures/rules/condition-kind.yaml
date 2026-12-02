@@ -1,0 +1,23 @@
+version: 1
+folders:
+  - path: ~/Downloads
+    rules:
+      - name: Kinds
+        when:
+          any:
+            - kind: image
+            - kind: pdf
+            - kind: archive
+            - kind: installer
+            - kind: document
+            - kind: spreadsheet
+            - kind: presentation
+            - kind: code
+            - kind: ebook
+            - kind: font
+            - kind: video
+            - kind: audio
+            - kind: folder
+            - kind: other
+        do:
+          - trash: true

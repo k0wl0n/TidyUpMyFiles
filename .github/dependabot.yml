@@ -1,13 +1,19 @@
 version: 2
 updates:
   - package-ecosystem: swift
-    directory: /
+    directory: /macos
     schedule:
       interval: weekly
     cooldown:
       default-days: 7
   - package-ecosystem: github-actions
     directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+  - package-ecosystem: nuget
+    directory: /windows
     schedule:
       interval: weekly
     cooldown:

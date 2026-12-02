@@ -1,0 +1,9 @@
+version: 1
+folders:
+  - path: C:\Users\x\Downloads
+    exclude: ["*.crdownload"]
+    rules:
+      - name: Installers
+        when: { extension: [exe, msi] }
+        do:
+          - move: C:\Users\x\Documents\Installers\{added.year}

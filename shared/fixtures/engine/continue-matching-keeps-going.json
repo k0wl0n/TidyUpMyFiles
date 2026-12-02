@@ -1,0 +1,32 @@
+{
+  "note": "",
+  "now": "2026-01-01T00:00:00Z",
+  "timeZone": "UTC",
+  "facts": {
+    "path": "~/Downloads/Report Final.pdf",
+    "size": 5000,
+    "created": "2025-12-22T00:00:00Z",
+    "modified": "2025-12-30T12:00:00Z",
+    "added": "2025-12-22T00:00:00Z"
+  },
+  "rulesYaml": "version: 1\nfolders:\n  - path: ~/Downloads\n    rules:\n      - name: Tag\n        continue_matching: true\n        when: { kind: pdf }\n        do:\n          - add_tags: [seen]\n      - name: Skipped\n        when: { kind: image }\n        do:\n          - add_tags: [no]\n      - name: Move\n        when: { kind: pdf }\n        do:\n          - move: ~/Docs\n      - name: Never\n        when: { kind: pdf }\n        do:\n          - trash: true\n",
+  "expected": [
+    {
+      "rule": "Tag",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    },
+    {
+      "rule": "Move",
+      "steps": [
+        {
+          "verb": "move",
+          "target": "~/Docs/Report Final.pdf"
+        }
+      ]
+    }
+  ]
+}

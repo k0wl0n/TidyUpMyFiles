@@ -1,0 +1,39 @@
+{
+  "note": "",
+  "now": "2026-01-01T00:00:00Z",
+  "timeZone": "UTC",
+  "facts": {
+    "path": "~/Downloads/Report Final.pdf",
+    "size": 5000,
+    "created": "2025-12-22T00:00:00Z",
+    "modified": "2025-12-30T12:00:00Z",
+    "added": "2025-12-22T00:00:00Z"
+  },
+  "rulesYaml": "version: 1\nfolders:\n  - path: ~/Downloads\n    rules:\n      - name: gt\n        continue_matching: true\n        when: { age_days: { gt: 9 } }\n        do:\n          - add_tags: [hit]\n      - name: gt_equal_fails\n        continue_matching: true\n        when: { age_days: { gt: 10 } }\n        do:\n          - add_tags: [hit]\n      - name: gte_equal\n        continue_matching: true\n        when: { age_days: { gte: 10 } }\n        do:\n          - add_tags: [hit]\n      - name: lte_equal\n        continue_matching: true\n        when: { age_days: { lte: 10 } }\n        do:\n          - add_tags: [hit]\n      - name: lt\n        continue_matching: true\n        when: { age_days: { lt: 9 } }\n        do:\n          - add_tags: [hit]\n",
+  "expected": [
+    {
+      "rule": "gt",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    },
+    {
+      "rule": "gte_equal",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    },
+    {
+      "rule": "lte_equal",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    }
+  ]
+}

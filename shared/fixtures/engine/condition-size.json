@@ -1,0 +1,63 @@
+{
+  "note": "",
+  "now": "2026-01-01T00:00:00Z",
+  "timeZone": "UTC",
+  "facts": {
+    "path": "~/Downloads/Report Final.pdf",
+    "size": 5000,
+    "created": "2025-12-22T00:00:00Z",
+    "modified": "2025-12-30T12:00:00Z",
+    "added": "2025-12-22T00:00:00Z"
+  },
+  "rulesYaml": "version: 1\nfolders:\n  - path: ~/Downloads\n    rules:\n      - name: gt\n        continue_matching: true\n        when: { size: { gt: 1000 } }\n        do:\n          - add_tags: [hit]\n      - name: gt_equal_fails\n        continue_matching: true\n        when: { size: { gt: 5000 } }\n        do:\n          - add_tags: [hit]\n      - name: gte\n        continue_matching: true\n        when: { size: { gte: 5000 } }\n        do:\n          - add_tags: [hit]\n      - name: gte_above\n        continue_matching: true\n        when: { size: { gte: 5001 } }\n        do:\n          - add_tags: [hit]\n      - name: lt_equal_fails\n        continue_matching: true\n        when: { size: { lt: 5000 } }\n        do:\n          - add_tags: [hit]\n      - name: lte\n        continue_matching: true\n        when: { size: { lte: 5000 } }\n        do:\n          - add_tags: [hit]\n      - name: eq\n        continue_matching: true\n        when: { size: { eq: 5000 } }\n        do:\n          - add_tags: [hit]\n      - name: range\n        continue_matching: true\n        when: { size: { gt: 4000, lt: 6000 } }\n        do:\n          - add_tags: [hit]\n      - name: text_units\n        continue_matching: true\n        when: { size: { lt: \"20 MB\" } }\n        do:\n          - add_tags: [hit]\n",
+  "expected": [
+    {
+      "rule": "gt",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    },
+    {
+      "rule": "gte",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    },
+    {
+      "rule": "lte",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    },
+    {
+      "rule": "eq",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    },
+    {
+      "rule": "range",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    },
+    {
+      "rule": "text_units",
+      "steps": [
+        {
+          "verb": "add_tags"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "note": "no dates at all: a format token says unknown",
+  "now": "2026-01-01T00:00:00Z",
+  "timeZone": "UTC",
+  "facts": {
+    "path": "~/Downloads/x.txt"
+  },
+  "rulesYaml": "version: 1\nfolders:\n  - path: ~/Downloads\n    rules:\n      - name: M\n        when: { all: [] }\n        do:\n          - move: \"~/Sorted/{created:yyyy}\"\n",
+  "expected": [
+    {
+      "rule": "M",
+      "steps": [
+        {
+          "verb": "move",
+          "target": "~/Sorted/unknown/x.txt"
+        }
+      ]
+    }
+  ]
+}

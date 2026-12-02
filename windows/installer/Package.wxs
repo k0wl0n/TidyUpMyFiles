@@ -1,0 +1,55 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <!-- Per user: installs to %LOCALAPPDATA%\Programs\TidyUpMyFiles without asking for admin rights. -->
+  <Package Name="TidyUpMyFiles" Manufacturer="The TidyUpMyFiles contributors" Version="$(var.ProductVersion)"
+           UpgradeCode="8FA6E334-EB13-44D6-A3FA-5924699BABC9" Scope="perUser" Language="1033">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of TidyUpMyFiles is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="TidyUpMyFiles.ico" SourceFile="..\src\TidyUpMyFiles.App\Assets\TidyUpMyFiles.ico" />
+    <Property Id="ARPPRODUCTICON" Value="TidyUpMyFiles.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/k0wl0n/TidyUpMyFiles" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="TidyUpMyFiles" />
+      </Directory>
+    </StandardDirectory>
+
+    <Files Directory="INSTALLFOLDER" Include="!(bindpath.Payload)\**" />
+
+    <Component Id="StartMenuAndPath" Directory="INSTALLFOLDER">
+      <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="TidyUpMyFiles"
+                Description="Tidy folders with rules" Target="[INSTALLFOLDER]TidyUpMyFiles.exe" WorkingDirectory="INSTALLFOLDER" />
+      <!-- Lets "tidyup" run from any terminal opened after installing. -->
+      <Environment Id="UserPath" Name="PATH" Value="[INSTALLFOLDER]" Part="last" Action="set" System="no" />
+      <RemoveFolder Id="RemoveInstallFolder" On="uninstall" />
+      <RemoveFolder Id="RemoveProgramsFolder" Directory="ProgramsFolder" On="uninstall" />
+      <RegistryValue Root="HKCU" Key="Software\TidyUpMyFiles\Installer" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
+      <RemoveRegistryKey Root="HKCU" Key="Software\TidyUpMyFiles" Action="removeOnUninstall" />
+    </Component>
+
+    <!--
+      Before files are replaced or removed, the installed app quits the running copy (which finishes a running step first).
+      Uninstalling also removes its start-at-sign-in entry. Rules, settings and the activity log in %APPDATA% stay.
+    -->
+    <CustomAction Id="QuitForUninstall" Directory="INSTALLFOLDER" Execute="immediate" Return="ignore"
+                  ExeCommand="&quot;[INSTALLFOLDER]TidyUpMyFiles.exe&quot; --uninstall" />
+    <CustomAction Id="QuitForUpdate" Directory="INSTALLFOLDER" Execute="immediate" Return="ignore"
+                  ExeCommand="&quot;[INSTALLFOLDER]TidyUpMyFiles.exe&quot; --quit" />
+    <CustomAction Id="OpenApp" Directory="INSTALLFOLDER" Return="asyncNoWait"
+                  ExeCommand="&quot;[INSTALLFOLDER]TidyUpMyFiles.exe&quot;" />
+    <InstallExecuteSequence>
+      <Custom Action="QuitForUninstall" Before="InstallValidate" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="QuitForUpdate" After="QuitForUninstall" Condition="WIX_UPGRADE_DETECTED" />
+    </InstallExecuteSequence>
+
+    <WixVariable Id="WixUILicenseRtf" Value="License.rtf" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Open TidyUpMyFiles" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <UI>
+      <ui:WixUI Id="WixUI_Minimal" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="OpenApp"
+               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
+    </UI>
+  </Package>
+</Wix>

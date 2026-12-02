@@ -14,9 +14,10 @@ Report each item as passed or failed, in plain words, for **both apps**. If a to
      `codesign --verify --deep build/TidyUpMyFiles.app` succeeds.
    - Windows (in `windows/`): `dotnet restore --locked-mode`, `dotnet build -c Release` (warnings are
      errors) and `dotnet test -c Release` pass. `$env:VERSION = "0.0.0-local"; ./scripts/publish.ps1` makes
-     `TidyUpMyFiles-0.0.0-local-windows-x64.zip`, the `arm64` zip and `SHA256SUMS.txt` in `windows/artifacts`
-     (git-ignored; delete it afterwards). Run `TidyUpMyFiles.exe` with `TIDYUP_DEMO_HOME` set and check the
-     tray icon appears.
+     the `x64` and `arm64` MSIs and zips and `SHA256SUMS.txt` in `windows/artifacts` (git-ignored; delete it
+     afterwards). `./scripts/test-installer.ps1 -Msi artifacts/TidyUpMyFiles-0.0.0-local-windows-x64.msi`
+     installs, checks and uninstalls it (CI also runs it with `-WhileRunning`). Run `TidyUpMyFiles.exe` from
+     the zip with `TIDYUP_DEMO_HOME` set and check the tray icon appears.
 2. **Safety promises** (read the code paths that changed since the last release, in both apps):
    nothing deletes permanently (a drive without a Recycle Bin fails the step), every new action stores undo
    data, `SafetyGuard` still refuses system folders, `~/Library` or `AppData`, `.git` and apps, and new

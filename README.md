@@ -103,12 +103,21 @@ You can also [build the application from source](#build-from-source).
 
 ### Windows
 
-1. Download `TidyUpMyFiles-x.y.z-windows-x64.zip` (most PCs) or `-windows-arm64.zip` (Windows on Arm) from the
+1. Download `TidyUpMyFiles-x.y.z-windows-x64.msi` (most PCs) or `-windows-arm64.msi` (Windows on Arm) from the
    [latest release](../../releases/latest).
-2. Unzip it anywhere you like, for example `C:\Users\you\Apps\TidyUpMyFiles`.
-3. Double-click `TidyUpMyFiles.exe`. The app lives in the notification area (tray); click its icon to open it.
+2. Double-click it and follow the steps. It installs for you only, so it doesn't ask for admin rights.
+3. TidyUpMyFiles opens at the end and is in the Start menu from then on. The app lives in the notification
+   area (tray); click its icon to open it.
 
-The zip also holds `tidyup.exe`, the command-line tool, and a few support files (native DLLs) next to the two programs. Nothing needs installing, and .NET is included.
+The installer also puts `tidyup`, the command-line tool, on your PATH (open a new terminal to use it), and
+.NET is included. Installing a newer version replaces the old one and keeps your rules.
+
+**Uninstall:** Settings → Apps → Installed apps → TidyUpMyFiles → Uninstall. It closes the app and removes the
+program, its Start menu entry and start-at-sign-in. Your rules, settings and history stay (see below), so
+installing again picks up where you left off.
+
+Prefer no installer? The `-windows-x64.zip` and `-windows-arm64.zip` hold the same programs: unzip them
+anywhere and double-click `TidyUpMyFiles.exe`.
 TidyUpMyFiles needs Windows 10 (version 2004) or Windows 11.
 
 > [!NOTE]
@@ -139,9 +148,11 @@ Credential Manager. Removed files go to the Recycle Bin.
 <summary>Verify your Windows download</summary>
 
 ```powershell
-Get-FileHash TidyUpMyFiles-x.y.z-windows-x64.zip -Algorithm SHA256   # compare with SHA256SUMS.txt
-gh attestation verify TidyUpMyFiles-x.y.z-windows-x64.zip --repo k0wl0n/TidyUpMyFiles
+Get-FileHash TidyUpMyFiles-x.y.z-windows-x64.msi -Algorithm SHA256   # compare with SHA256SUMS.txt
+gh attestation verify TidyUpMyFiles-x.y.z-windows-x64.msi --repo k0wl0n/TidyUpMyFiles
 ```
+
+The same works for the zips.
 
 </details>
 

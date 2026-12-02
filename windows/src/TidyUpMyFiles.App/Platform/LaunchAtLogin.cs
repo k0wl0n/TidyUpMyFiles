@@ -24,6 +24,17 @@ public sealed class LaunchAtLogin(string runKeyPath = LaunchAtLogin.DefaultRunKe
         key.SetValue(ValueName, $"\"{executablePath}\"");
     }
 
+    /// <summary>Removes the entry only when it starts this copy, so uninstalling one copy leaves another's alone.</summary>
+    public void DisableIfPointsTo(string executablePath)
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(runKeyPath);
+        if (key?.GetValue(ValueName) is string value
+            && string.Equals(value.Trim('"'), executablePath, StringComparison.OrdinalIgnoreCase))
+        {
+            Disable();
+        }
+    }
+
     public void Disable()
     {
         using var key = Registry.CurrentUser.OpenSubKey(runKeyPath, writable: true);

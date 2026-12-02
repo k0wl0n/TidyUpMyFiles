@@ -13,7 +13,7 @@ and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) first.
 - `macos/Tests/TidyUpMyFilesCoreTests/` — XCTest; `SandboxTestCase` gives a temporary folder and a fake Trash.
 - `windows/src/TidyUpMyFiles.Core/` — the Windows engine and services (same layers, plus `Platform/` for
   Recycle Bin, tags, shortcuts and Credential Manager); `TidyUpMyFiles.App/` is the WPF tray app and
-  `TidyUpMyFiles.Cli/` builds `tidyup.exe`; tests are in `windows/tests/` (xUnit).
+  `TidyUpMyFiles.Cli/` builds `tidyup.exe`; `windows/installer/` is the WiX MSI; tests are in `windows/tests/` (xUnit).
 - `shared/fixtures/` — rule and engine test cases that the macOS and Windows apps both run.
 - `docs/` — user guide, rules, CLI, MCP and architecture references.
 - `.claude/skills/` — step-by-step skills for common jobs in this repo.
@@ -35,7 +35,8 @@ On Windows (PowerShell, from `windows/`):
 ```powershell
 dotnet build -c Release     # must finish with no warnings
 dotnet test -c Release      # all tests must pass
-$env:VERSION = "0.0.0-local"; ./scripts/publish.ps1   # zips and SHA256SUMS.txt in windows/artifacts
+$env:VERSION = "0.0.0-local"; ./scripts/publish.ps1   # MSIs, zips and SHA256SUMS.txt in windows/artifacts
+./scripts/test-installer.ps1 -Msi artifacts/TidyUpMyFiles-0.0.0-local-windows-x64.msi   # install, check, uninstall
 ```
 
 Demo mode on Windows: `$env:TIDYUP_DEMO_HOME = "$env:TEMP\tidyup-demo"` keeps `~`, the Recycle Bin,

@@ -10,8 +10,11 @@ Each release's notes on [GitHub Releases](../../releases) are generated from the
 - TidyUpMyFiles now runs on Windows 10 and 11 as a tray app with the same screens, rules, Preview, undo,
   Smart Trash (on the Recycle Bin), AI suggestions and settings as the Mac app. `tidyup.exe` and the MCP
   server come with it.
-- Downloads are a zip for each of x64 and Arm64, with checksums and build provenance. They are not signed
-  yet, so Windows SmartScreen asks once: **More info**, then **Run anyway**.
+- Downloads are an MSI installer and a zip for each of x64 and Arm64, with checksums and build provenance.
+  They are not signed yet, so Windows SmartScreen asks once: **More info**, then **Run anyway**.
+- The installer needs no admin rights (it installs for you only, in `%LOCALAPPDATA%\Programs`), adds a Start
+  menu entry and puts `tidyup` on your PATH. Uninstalling from Settings → Apps closes the app and removes it,
+  its Start menu entry and start-at-sign-in, and keeps your rules and history. A newer version replaces the old.
 - Rules files are shared with the Mac. Shortcuts steps are skipped on Windows, shell steps use PowerShell
   (`$env:TIDYUP_FILE`), colour labels show only inside TidyUpMyFiles, and tags appear in Explorer's Tags column.
 - A drive without a Recycle Bin fails the Trash step instead of deleting anything.

@@ -29,5 +29,18 @@ public sealed class LaunchAtLoginTests : IDisposable
         launch.Disable();
     }
 
+    [Fact]
+    public void DisableIfPointsTo_RemovesOnlyThatCopysValue()
+    {
+        var launch = new LaunchAtLogin(RunKeyPath);
+        launch.Enable(@"C:\Users\you\Apps\TidyUpMyFiles\TidyUpMyFiles.exe");
+
+        launch.DisableIfPointsTo(@"C:\Users\you\AppData\Local\Programs\TidyUpMyFiles\TidyUpMyFiles.exe");
+        Assert.True(launch.IsEnabled);
+
+        launch.DisableIfPointsTo(@"c:\users\YOU\Apps\TidyUpMyFiles\TidyUpMyFiles.exe");
+        Assert.False(launch.IsEnabled);
+    }
+
     public void Dispose() => Registry.CurrentUser.DeleteSubKeyTree(RunKeyPath, throwOnMissingSubKey: false);
 }

@@ -49,8 +49,9 @@ Restart the AI app afterwards. Ask it something like *"What would TidyUpMyFiles 
 
 ## On Windows
 
-The server is `tidyup.exe mcp`, from the download zip (or `windows\artifacts` after `publish.ps1`). Use the
-full path to where you unzipped it, for example `C:\Users\you\Apps\TidyUpMyFiles\tidyup.exe`.
+The server is `tidyup.exe mcp`. Use its full path: after the installer that is
+`C:\Users\you\AppData\Local\Programs\TidyUpMyFiles\tidyup.exe`; from the zip, wherever you unzipped it, for
+example `C:\Users\you\Apps\TidyUpMyFiles\tidyup.exe`.
 
 **Claude Code**
 

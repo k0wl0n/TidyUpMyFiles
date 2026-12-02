@@ -21,3 +21,8 @@ jobs:
         run: dotnet build -c Release --no-restore
       - name: Test
         run: dotnet test --no-build -c Release
+      - name: Build the installer, then install and uninstall it while the app runs
+        run: |
+          $env:VERSION = "0.0.0-ci"
+          ./scripts/publish.ps1 -Architectures x64
+          ./scripts/test-installer.ps1 -Msi artifacts/TidyUpMyFiles-0.0.0-ci-windows-x64.msi -WhileRunning

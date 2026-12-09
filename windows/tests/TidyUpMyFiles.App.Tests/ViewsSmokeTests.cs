@@ -77,7 +77,20 @@ public sealed class ViewsSmokeTests : IDisposable
             Assert.Contains("Deselect All", buttons);
             Assert.Contains("Make All Live (2 in preview)", buttons);
             Assert.False(Descendants<Button>(window).Single(button => button.Content as string == "Add Rules").IsEnabled);
-            Assert.Equal(Templates.All.Count, Descendants<CheckBox>(window).Count(box => box.DataContext is SelectableTemplateModel));
+            var cards = Descendants<CheckBox>(window).Where(box => box.DataContext is SelectableTemplateModel).ToList();
+            Assert.Equal(Templates.All.Count, cards.Count);
+            Assert.Equal("Tick to add this rule with the others", cards[0].ToolTip);
+            Assert.True(ToolTipService.GetShowOnDisabled(cards[0]), "added (disabled) cards still explain themselves");
+
+            var folderRow = Descendants<ListBoxItem>(window).First(item => item.DataContext is FolderRowModel);
+            var rowMenu = RulesView.OpenRowMenu(folderRow);
+            Assert.NotNull(rowMenu);
+            Assert.Contains(rowMenu!.Items.OfType<MenuItem>(), item => item.Header as string == "Make All Live");
+            rowMenu.IsOpen = false;
+
+            var question = RulesView.MakeAllLiveDialog("2 rules will start moving files in D:\\Scans. Make them live?");
+            Assert.Equal(["Make Live", "Cancel"], question.Buttons.Select(button => button.Text));
+            Assert.Equal("Make all live?", question.Heading);
 
             model.Section = AppSection.Overview;
             window.UpdateLayout();

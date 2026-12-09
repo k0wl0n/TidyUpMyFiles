@@ -153,6 +153,7 @@ public sealed class FolderDetailModel : ObservableObject, IDisposable
         BuildGallery();
         OnChanged(string.Empty);
         MakeAllLiveCommand.Refresh();
+        AddSelectedCommand.Refresh();
     }
 
     public void Dispose() => model.EditsIncomplete = false;

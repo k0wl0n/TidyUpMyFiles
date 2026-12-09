@@ -142,10 +142,11 @@
     <!-- A ready-made rule card on a folder's page: the whole card is a tick box; "More" sits above it so it never ticks. -->
     <DataTemplate DataType="{x:Type vm:SelectableTemplateModel}">
         <Grid Margin="0,0,12,12">
-            <CheckBox IsChecked="{Binding IsSelected}" Cursor="Hand" AutomationProperties.Name="{Binding AccessibleName}"
-                      ToolTip="Tick to add this rule with the others">
+            <CheckBox IsChecked="{Binding IsChecked}" Cursor="Hand" AutomationProperties.Name="{Binding AccessibleName}"
+                      ToolTipService.ShowOnDisabled="True">
                 <CheckBox.Style>
                     <Style TargetType="CheckBox">
+                        <Setter Property="ToolTip" Value="Tick to add this rule with the others" />
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding AddedHere}" Value="True">
                                 <Setter Property="IsEnabled" Value="False" />

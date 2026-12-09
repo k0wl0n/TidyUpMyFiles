@@ -191,8 +191,20 @@ public sealed class SelectableTemplateModel : ObservableObject
             }
 
             OnChanged();
+            OnChanged(nameof(IsChecked));
             OnChanged(nameof(AccessibleName));
             changed();
+        }
+    }
+
+    /// <summary>What the tick box shows: ticked when chosen, and also when the rule is already in this folder.</summary>
+    public bool IsChecked
+    {
+        get => AddedHere || IsSelected;
+        set
+        {
+            IsSelected = value;
+            OnChanged();
         }
     }
 
@@ -201,6 +213,7 @@ public sealed class SelectableTemplateModel : ObservableObject
     internal void Refresh()
     {
         OnChanged(nameof(IsSelected));
+        OnChanged(nameof(IsChecked));
         OnChanged(nameof(AccessibleName));
     }
 }

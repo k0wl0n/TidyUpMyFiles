@@ -536,6 +536,37 @@ public sealed class AppModelTests : IDisposable
     }
 
     [Fact]
+    public void AddSelected_TurnsOffWhenAReloadAddsTheTickedRule()
+    {
+        var (model, rules) = OpenInbox();
+        OnUi(() => Card(rules, "pdf").IsSelected = true);
+        var buttonAsked = 0;
+        OnUi(() => rules.FolderDetail!.AddSelectedCommand.CanExecuteChanged += (_, _) => buttonAsked++);
+        var withPdf = Templates.Install(Templates.All.First(template => template.Id == "pdf"), new RulesConfig(Folders: [new WatchedFolder(Inbox)]), Inbox).Config;
+
+        new RulesStore(RulesFile).Save(withPdf);
+
+        Assert.True(WaitUntil(() => model.Config.Folders[0].Rules.Count == 1), "the outside change is loaded");
+        Assert.Equal(0, OnUi(() => rules.FolderDetail!.SelectedCount));
+        Assert.False(OnUi(() => rules.FolderDetail!.AddSelectedCommand.CanExecute(null)));
+        Assert.True(OnUi(() => buttonAsked) > 0, "the Add button is told to check again");
+    }
+
+    [Fact]
+    public void AddedCard_ShowsAsTickedButNotSelected()
+    {
+        var (model, rules) = OpenInbox();
+        OnUi(() => model.Install(Templates.All.First(template => template.Id == "pdf"), Inbox));
+
+        Assert.True(OnUi(() => Card(rules, "pdf").IsChecked));
+        Assert.False(OnUi(() => Card(rules, "pdf").IsSelected));
+        OnUi(() => Card(rules, "pdf").IsChecked = false);
+        Assert.True(OnUi(() => Card(rules, "pdf").IsChecked));
+        OnUi(() => Card(rules, "images").IsChecked = true);
+        Assert.True(OnUi(() => Card(rules, "images").IsSelected));
+    }
+
+    [Fact]
     public void MakeAllLive_AsksFirst_DecliningChangesNothing()
     {
         string? asked = null;

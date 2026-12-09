@@ -114,6 +114,58 @@ public sealed class ViewsSmokeTests : IDisposable
         });
     }
 
+    [Fact]
+    public void RuleEditor_LiveStaysLiveAfterOpeningAnotherRule()
+    {
+        var inbox = Path.Combine(Root, "Inbox");
+        Directory.CreateDirectory(inbox);
+        var rulesFile = Path.Combine(Root, "rules.yaml");
+        new RulesStore(rulesFile).Save(new RulesConfig(Folders:
+            [new WatchedFolder(inbox, Rules: [new Rule("First", new Condition.All([]), []), new Rule("Second", new Condition.All([]), [])])]));
+
+        OnStaThread(() =>
+        {
+            if (Application.Current is null)
+            {
+                new App().InitializeComponent();
+            }
+
+            using var model = new AppModel(new AppModelOptions
+            {
+                RulesFile = rulesFile,
+                SettingsFile = Path.Combine(Root, "settings.yaml"),
+                DatabaseFile = Path.Combine(Root, "activity.sqlite"),
+                Trash = new FolderTrash(Path.Combine(Root, "Trash")),
+                TrashListing = new FolderTrashListing(Path.Combine(Root, "Trash")),
+                Opener = new NoOpener(),
+                PostToUi = action => action(),
+                ReadOnly = true,
+            });
+            var window = new MainWindow(model)
+            {
+                ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000,
+            };
+            window.Show();
+            model.Section = AppSection.Rules;
+            window.UpdateLayout();
+            var rules = Descendants<RulesView>(window).Single().Model;
+            var folder = model.Config.Folders[0];
+
+            rules.SelectRule(folder.Id, folder.Rules[0].Id);
+            window.UpdateLayout();
+            Descendants<RadioButton>(window).Single(radio => radio.Content as string == "Live").IsChecked = true;
+            window.UpdateLayout();
+            Assert.Equal(RuleMode.Live, model.Config.Folders[0].Rules[0].Mode);
+
+            rules.SelectRule(folder.Id, folder.Rules[1].Id);
+            window.UpdateLayout();
+
+            Assert.Equal(RuleMode.Live, model.Config.Folders[0].Rules[0].Mode);
+            Assert.Equal(RuleMode.Preview, model.Config.Folders[0].Rules[1].Mode);
+            window.Close();
+        });
+    }
+
     /// <summary>Sample files for the Preview and Activity screens, in their own folder so they don't mix with the editor test.</summary>
     private string PreparePreviewSample(out string inbox, out string output, out string rulesFile)
     {

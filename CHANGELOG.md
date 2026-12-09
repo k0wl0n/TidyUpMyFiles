@@ -5,6 +5,13 @@ Each release's notes on [GitHub Releases](../../releases) are generated from the
 
 ## [Unreleased]
 
+### Rules
+
+- On a folder's page, tick several ready-made rules (or **Select All**) and add them in one click; they start
+  in preview mode. Rules already in the folder show **Added here**.
+- **Make All Live** on a folder's page turns all of that folder's previewing rules live at once, after asking
+  first. Turned-off rules stay as they are.
+
 ### Windows version
 
 - TidyUpMyFiles now runs on Windows 10 and 11 as a tray app with the same screens, rules, Preview, undo,

@@ -200,12 +200,13 @@ Use the included rule templates or create your own.
 - Combine multiple actions: move, copy, rename, tag, compress, extract,
   create aliases, open files, and move to Trash.
 - Rename files dynamically using tokens such as `{added.year}`.
-- Use ready-made templates for common file types.
+- Use ready-made templates for common file types; tick several and add them to a folder at once.
 - Automatically organize new files after downloads have finished.
 
 ### Safety and control
 
-- New rules start in Preview mode.
+- New rules start in Preview mode; **Make All Live** turns a folder's previewing rules on together,
+  after asking first.
 - Review source and destination paths before applying changes.
 - Handle filename conflicts by renaming, skipping, or explicitly allowing
   replacement.

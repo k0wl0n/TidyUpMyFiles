@@ -29,8 +29,10 @@
             <WrapPanel Margin="0,10,0,0">
                 <StackPanel Orientation="Horizontal" Margin="0,0,18,0" ToolTip="Preview only lists what would happen; Live acts automatically"
                             AutomationProperties.Name="Mode">
-                    <RadioButton Content="Preview only" GroupName="Mode" IsChecked="{Binding IsPreview}" Margin="0,0,12,0" />
-                    <RadioButton Content="Live" GroupName="Mode" IsChecked="{Binding IsLive}" />
+                    <!-- One group each: a shared group unchecks the old rule's Live while the editor switches rules.
+                         The model keeps the two in step. -->
+                    <RadioButton Content="Preview only" GroupName="ModePreview" IsChecked="{Binding IsPreview}" Margin="0,0,12,0" />
+                    <RadioButton Content="Live" GroupName="ModeLive" IsChecked="{Binding IsLive}" />
                 </StackPanel>
                 <CheckBox Content="Continue matching after this rule" IsChecked="{Binding ContinueMatching}" />
             </WrapPanel>

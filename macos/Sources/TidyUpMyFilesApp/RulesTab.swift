@@ -17,6 +17,8 @@ struct RulesTab: View {
     @State private var selection: RuleSelection?
     /// The selected folder's path, to find it again after rules.yaml is reloaded (which gives every folder a new id).
     @State private var selectedFolderPath: String?
+    /// The folder whose preview rules "Make All Live" (right-click in the sidebar) asks about.
+    @State private var folderToMakeLive: WatchedFolder?
     /// Where the gallery adds ready-made rules; nil means each rule's usual folder.
     @State private var galleryTarget: String?
 
@@ -35,7 +37,23 @@ struct RulesTab: View {
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
         .onChange(of: selection) { _ in selectedFolderPath = selectedFolder?.path }
+        .alert("Make all live?", isPresented: Binding(get: { folderToMakeLive != nil }, set: { if !$0 { folderToMakeLive = nil } }),
+               presenting: folderToMakeLive) { folder in
+            Button("Make Live") { model.makeFolderLive(folder.id) }
+            Button("Cancel", role: .cancel) {}
+        } message: { folder in
+            Text(AppModel.makeAllLiveQuestion(count: folder.previewRuleCount,
+                                              place: PathTools.abbreviate(PathTools.expandTilde(folder.path))))
+        }
         .onChange(of: model.config) { _ in keepFolderAfterReload() }
+    }
+
+    /// "Make All Live in Scans", from the folder or any of its rules.
+    private func makeAllLiveItem(_ folder: WatchedFolder) -> some View {
+        Button("Make All Live in \(URL(fileURLWithPath: PathTools.expandTilde(folder.path)).lastPathComponent)") {
+            folderToMakeLive = folder
+        }
+        .disabled(folder.previewRuleCount == 0)
     }
 
     /// The folder selected before a reload, now under its new id.
@@ -60,6 +78,7 @@ struct RulesTab: View {
                     Section {
                         ForEach(folder.rules) { rule in
                             RuleRow(rule: rule).tag(RuleSelection.rule(folder: folder.id, rule: rule.id))
+                                .contextMenu { makeAllLiveItem(folder) }
                         }
                     } header: {
                         Label(folder.path, systemImage: folder.enabled ? "folder.fill" : "folder")
@@ -68,6 +87,7 @@ struct RulesTab: View {
                             .contentShape(Rectangle())
                             .onTapGesture { selection = .folder(folder.id) }
                             .accessibilityAddTraits(.isButton)
+                            .contextMenu { makeAllLiveItem(folder) }
                     }
                 }
             }

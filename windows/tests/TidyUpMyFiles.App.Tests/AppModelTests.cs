@@ -590,6 +590,59 @@ public sealed class AppModelTests : IDisposable
     }
 
     [Fact]
+    public void RuleEditor_OffersMakeAllLiveForItsFolder()
+    {
+        string? asked = null;
+        var (model, rules) = OpenInbox(question =>
+        {
+            asked = question;
+            return true;
+        });
+        OnUi(() => model.ReplaceConfig(new RulesConfig(Folders: [model.Config.Folders[0] with { Rules = [PreviewRule("A"), PreviewRule("B")] }])));
+        OnUi(() => rules.SelectRule(model.Config.Folders[0].Id, model.Config.Folders[0].Rules[0].Id));
+
+        Assert.True(OnUi(() => rules.Editor!.HasFolderPreviewRules));
+        Assert.Equal("2 rules in Inbox are in preview", OnUi(() => rules.Editor!.FolderPreviewText));
+        OnUi(() => rules.Editor!.MakeAllLiveCommand.Execute(null));
+
+        Assert.Equal($"2 rules will start moving files in {PathTools.ForDisplay(Inbox)}. Make them live?", asked);
+        Assert.All(OnUi(() => model.Config.Folders[0].Rules), rule => Assert.Equal(RuleMode.Live, rule.Mode));
+        Assert.False(OnUi(() => rules.Editor!.HasFolderPreviewRules));
+    }
+
+    [Fact]
+    public void RuleEditor_PreviewCountFollowsChangesToOtherRules()
+    {
+        var (model, rules) = OpenInbox(_ => true);
+        OnUi(() => model.ReplaceConfig(new RulesConfig(Folders: [model.Config.Folders[0] with { Rules = [PreviewRule("A"), PreviewRule("B")] }])));
+        var folderId = OnUi(() => model.Config.Folders[0].Id);
+        OnUi(() => rules.SelectRule(folderId, model.Config.Folders[0].Rules[0].Id));
+        var editor = OnUi(() => rules.Editor!);
+        var told = 0;
+        editor.PropertyChanged += (_, e) => told += e.PropertyName == nameof(RuleEditorModel.FolderPreviewText) ? 1 : 0;
+
+        OnUi(() => rules.UpdateRule(folderId, model.Config.Folders[0].Rules[1] with { Mode = RuleMode.Live }));
+
+        Assert.Same(editor, OnUi(() => rules.Editor));
+        Assert.Equal("1 rule in Inbox is in preview", OnUi(() => editor.FolderPreviewText));
+        Assert.True(told > 0, "the editor tells its view the count changed");
+    }
+
+    [Fact]
+    public void RuleRowMenu_OffersMakeAllLiveForItsFolder()
+    {
+        var (model, rules) = OpenInbox(_ => true);
+        OnUi(() => model.ReplaceConfig(new RulesConfig(Folders: [model.Config.Folders[0] with { Rules = [PreviewRule("A"), PreviewRule("B")] }])));
+        var row = OnUi(() => rules.Rows.OfType<RuleRowModel>().Last());
+
+        Assert.Equal("Make All Live in Inbox", row.MakeAllLiveTitle);
+        OnUi(() => row.MakeAllLiveCommand.Execute(null));
+
+        Assert.All(OnUi(() => model.Config.Folders[0].Rules), rule => Assert.Equal(RuleMode.Live, rule.Mode));
+        Assert.False(OnUi(() => rules.Rows.OfType<RuleRowModel>().Last().MakeAllLiveCommand.CanExecute(null)));
+    }
+
+    [Fact]
     public void MakeAllLive_AsksFirst_DecliningChangesNothing()
     {
         string? asked = null;

@@ -39,6 +39,8 @@
                     <ContextMenu>
                         <MenuItem Header="{Binding ToggleEnabledTitle}" Command="{Binding ToggleEnabledCommand}" />
                         <MenuItem Header="{Binding ToggleModeTitle}" Command="{Binding ToggleModeCommand}" />
+                        <Separator />
+                        <MenuItem Header="{Binding MakeAllLiveTitle}" Command="{Binding MakeAllLiveCommand}" />
                     </ContextMenu>
                 </DockPanel.ContextMenu>
                 <Border DockPanel.Dock="Right" CornerRadius="8" Padding="7,1" VerticalAlignment="Center">

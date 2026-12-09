@@ -37,6 +37,17 @@
                 <CheckBox Content="Continue matching after this rule" IsChecked="{Binding ContinueMatching}" />
             </WrapPanel>
             <TextBlock Text="Changes are saved as you make them." Style="{StaticResource Caption}" Margin="0,4,0,0" />
+            <!-- The whole folder can go live from any of its rules, not only from the folder's page. -->
+            <Border Margin="0,10,0,0" Padding="12,8" CornerRadius="10" Background="{DynamicResource RowFillActiveBrush}"
+                    Visibility="{Binding HasFolderPreviewRules, Converter={StaticResource VisibleWhenTrue}}">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Make All Live" Command="{Binding MakeAllLiveCommand}"
+                            ToolTip="Turn every preview rule in this folder live (asks first)" />
+                    <TextBlock Text="&#xE7B3;" Style="{StaticResource Glyph}" Margin="0,0,8,0" VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <TextBlock Text="{Binding FolderPreviewText}" VerticalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}" />
+                </DockPanel>
+            </Border>
             <CheckBox Content="Allow replacing existing files (on conflict: overwrite)" IsChecked="{Binding AllowOverwrite}" Margin="0,8,0,0" />
             <DockPanel Margin="0,4,0,0" Visibility="{Binding ShowsOverwriteNote, Converter={StaticResource VisibleWhenTrue}}">
                 <TextBlock DockPanel.Dock="Left" Text="&#xE7BA;" Style="{StaticResource Glyph}" Foreground="{DynamicResource WarningBrush}"

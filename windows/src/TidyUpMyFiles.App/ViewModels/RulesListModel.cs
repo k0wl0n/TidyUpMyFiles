@@ -66,6 +66,7 @@ public sealed class RuleRowModel : RulesRowModel
         ToggleEnabledCommand = new RelayCommand(() => list.UpdateRule(FolderId, this.rule with { Enabled = !this.rule.Enabled }));
         ToggleModeCommand = new RelayCommand(() =>
             list.UpdateRule(FolderId, this.rule with { Mode = this.rule.Mode == RuleMode.Live ? RuleMode.Preview : RuleMode.Live }));
+        MakeAllLiveCommand = new RelayCommand(() => list.MakeFolderLive(FolderId), () => list.FolderPreviewCount(FolderId) > 0);
     }
 
     public override Guid? RuleId => rule.Id;
@@ -91,10 +92,16 @@ public sealed class RuleRowModel : RulesRowModel
 
     public RelayCommand ToggleModeCommand { get; }
 
+    /// <summary>"Make All Live in Scans": the whole folder, from any of its rules.</summary>
+    public string MakeAllLiveTitle => $"Make All Live in {list.FolderName(FolderId)}";
+
+    public RelayCommand MakeAllLiveCommand { get; }
+
     internal void Update(Rule current)
     {
         rule = current;
         OnChanged(string.Empty);
+        MakeAllLiveCommand.Refresh();
     }
 }
 
@@ -296,6 +303,12 @@ public sealed class RulesListModel : ObservableObject, IDisposable
         model.MakeFolderLive(folderId);
     }
 
+    internal int FolderPreviewCount(Guid folderId) => FolderById(folderId)?.PreviewRuleCount ?? 0;
+
+    internal string FolderName(Guid folderId) => FolderById(folderId) is { } folder
+        ? FolderPaths.LastName(folder.DisplayPath) is { Length: > 0 } name ? name : folder.DisplayPath
+        : "";
+
     /// <summary>Saves one rule (matched by its id) into its folder.</summary>
     public void UpdateRule(Guid folderId, Rule rule)
     {
@@ -468,10 +481,11 @@ public sealed class RulesListModel : ObservableObject, IDisposable
             var rule = folder.Rules.First(candidate => candidate.Id == ruleId);
             if (detail is RuleEditorModel editor && editor.RuleId == ruleId && editor.Saved.Equals(rule))
             {
+                editor.FolderChanged();
                 return editor;
             }
 
-            return new RuleEditorModel(model, folder, rule, updated => UpdateRule(folder.Id, updated));
+            return new RuleEditorModel(model, folder, rule, updated => UpdateRule(folder.Id, updated), MakeFolderLive);
         }
 
         // Reloaded rules get new ids; the same folder keeps its page (and its ticks).

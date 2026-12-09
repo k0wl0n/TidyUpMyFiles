@@ -69,6 +69,12 @@ public sealed class ViewsSmokeTests : IDisposable
             Assert.Contains(Descendants<TextBlock>(window), text => text.Text == "Shortcuts are a Mac feature; this step is skipped on Windows");
             Assert.Contains(Descendants<TextBlock>(window), text => text.Text == "Only TidyUpMyFiles sees this colour.");
             Assert.Contains(Descendants<TextBlock>(window), text => text.Text == "Changes are saved as you make them.");
+            Assert.Contains(Descendants<TextBlock>(window), text => text.Text == "2 rules in Inbox are in preview");
+            Assert.Contains(Descendants<Button>(window), button => button.Content as string == "Make All Live");
+            var ruleRow = Descendants<ListBoxItem>(window).First(item => item.DataContext is RuleRowModel);
+            var ruleMenu = RulesView.OpenRowMenu(ruleRow);
+            Assert.Contains(ruleMenu!.Items.OfType<MenuItem>(), item => item.Header as string == "Make All Live in Inbox");
+            ruleMenu.IsOpen = false;
 
             window.StageScene("rules-folder");
             window.UpdateLayout();

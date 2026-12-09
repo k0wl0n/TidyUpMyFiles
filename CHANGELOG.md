@@ -9,8 +9,11 @@ Each release's notes on [GitHub Releases](../../releases) are generated from the
 
 - On a folder's page, tick several ready-made rules (or **Select All**) and add them in one click; they start
   in preview mode. Rules already in the folder show **Added here**.
-- **Make All Live** on a folder's page turns all of that folder's previewing rules live at once, after asking
-  first. Turned-off rules stay as they are.
+- **Make All Live** turns all of a folder's previewing rules live at once, after asking first. It's in the bar at
+  the bottom of the folder's page, in each rule's editor, and in the right-click menu of the folder and its rules.
+  Turned-off rules stay as they are.
+- Fixed (Windows): opening another rule no longer turns the rule you just made live back to preview. The editor
+  now says changes are saved as you make them.
 - Ready-made rule cards are tidier. On a folder's page they leave out that folder. Paths in your home folder are
   shortened (`Documents/PDF`), and the "In …" chips, the page title and the Add buttons use folder names. The
   full text shows on hover.

@@ -28,7 +28,8 @@ public sealed class RuleEditorModel : ObservableObject, IEditorHost, IDisposable
     private bool loadingMatches;
     private CancellationTokenSource? matchesCancel;
 
-    public RuleEditorModel(AppModel model, WatchedFolder folder, Rule rule, Action<Rule> commit)
+    /// <param name="makeAllLive">Asks, then turns the folder's preview rules live; null hides that offer.</param>
+    public RuleEditorModel(AppModel model, WatchedFolder folder, Rule rule, Action<Rule> commit, Action<Guid>? makeAllLive = null)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(folder);
@@ -50,6 +51,7 @@ public sealed class RuleEditorModel : ObservableObject, IEditorHost, IDisposable
         AlsoUseInMenu = new MenuSource(() =>
             [.. OtherFolders.Select(other => new MenuEntry(other.DisplayPath, () => model.CopyRule(Build(), other)))]);
         RunMatchesCommand = new RelayCommand(() => model.Approve(matches));
+        MakeAllLiveCommand = new RelayCommand(() => makeAllLive?.Invoke(FolderId), () => makeAllLive is not null && HasFolderPreviewRules);
         RefreshMatches();
     }
 
@@ -67,6 +69,31 @@ public sealed class RuleEditorModel : ObservableObject, IEditorHost, IDisposable
     public ActionListModel Actions { get; }
 
     public MenuSource AlsoUseInMenu { get; }
+
+    public RelayCommand MakeAllLiveCommand { get; }
+
+    /// <summary>Whether this rule's folder still has rules in preview (this one included), so "Make All Live" is offered.</summary>
+    public bool HasFolderPreviewRules => CurrentFolder?.PreviewRuleCount > 0;
+
+    public string FolderPreviewText
+    {
+        get
+        {
+            var count = CurrentFolder?.PreviewRuleCount ?? 0;
+            var place = FolderPaths.LastName(FolderPath) is { Length: > 0 } name ? name : FolderPath;
+            return count == 1 ? $"1 rule in {place} is in preview" : $"{count.ToString(CultureInfo.CurrentCulture)} rules in {place} are in preview";
+        }
+    }
+
+    private WatchedFolder? CurrentFolder => model.Config.Folders.FirstOrDefault(folder => folder.Id == FolderId);
+
+    /// <summary>Other rules in the folder changed: update the preview count.</summary>
+    public void FolderChanged()
+    {
+        OnChanged(nameof(HasFolderPreviewRules));
+        OnChanged(nameof(FolderPreviewText));
+        MakeAllLiveCommand.Refresh();
+    }
 
     public RelayCommand RunMatchesCommand { get; }
 

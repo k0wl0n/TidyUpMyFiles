@@ -407,3 +407,34 @@ public sealed class BatchTemplateTests
         Assert.Equal(0, updated.PreviewRuleCount);
     }
 }
+
+[Collection("Environment")]
+public sealed class CardTextTests : IDisposable
+{
+    private readonly PinnedScreenshotFolder pin = new();
+
+    public void Dispose() => pin.Dispose();
+
+    private static Template Find(string id) => Templates.All.First(template => template.Id == id);
+
+    private static string Home(string relative) => Path.Combine(PathTools.HomeDirectory, relative);
+
+    [Fact]
+    public void WithoutHome_ShortensOnlyPathsInsideTheHomeFolder()
+    {
+        Assert.Equal(@"PDFs → Documents\PDF", PathTools.WithoutHome($@"PDFs → {Home(@"Documents\PDF")}"));
+        Assert.Equal(@"Photos → D:\Photos", PathTools.WithoutHome(@"Photos → D:\Photos"));
+        Assert.Equal($@"{PathTools.HomeDirectory}Other\x", PathTools.WithoutHome($@"{PathTools.HomeDirectory}Other\x"));
+    }
+
+    [Fact]
+    public void FolderPageDetail_LeavesOutTheFolderTheRuleIsIn()
+    {
+        Assert.Equal(@"PDFs → Documents\PDF", Templates.FolderPageDetail(Find("pdf")));
+        Assert.Equal("Exact copies of a file already here → Recycle Bin (the earliest copy stays)", Templates.FolderPageDetail(Find("duplicates")));
+        Assert.Equal(@"Screenshots → Pictures\Screenshots\year-month", Templates.FolderPageDetail(Find("screenshots")));
+        Assert.Equal(".dmg, .pkg, .exe, .msi and .msix older than 7 days → Recycle Bin", Templates.FolderPageDetail(Find("old-installers")));
+        Assert.Equal(@"Word & text files → Documents\Docs", Templates.FolderPageDetail(Find("documents")));
+        Assert.Equal(@"Files nothing above recognises, older than 30 days → Archive\Downloads\year-month", Templates.FolderPageDetail(Find("old-downloads")));
+    }
+}

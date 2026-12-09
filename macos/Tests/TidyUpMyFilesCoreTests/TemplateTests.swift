@@ -226,6 +226,26 @@ final class TemplateTargetFolderTests: XCTestCase {
     }
 }
 
+final class CardTextTests: XCTestCase {
+    override func setUp() { pinScreenshotFolder() }
+
+    private func find(_ id: String) -> Templates.Template { Templates.all.first { $0.id == id }! }
+
+    func testWithoutHomeShortensOnlyPathsInsideTheHomeFolder() {
+        XCTAssertEqual(PathTools.withoutHome("PDFs → ~/Documents/PDF"), "PDFs → Documents/PDF")
+        XCTAssertEqual(PathTools.withoutHome("PDFs → \(PathTools.homeDirectory)/Documents/PDF"), "PDFs → Documents/PDF")
+        XCTAssertEqual(PathTools.withoutHome("Photos → /Volumes/Photos"), "Photos → /Volumes/Photos")
+    }
+
+    func testFolderPageDetailLeavesOutTheFolderTheRuleIsIn() {
+        XCTAssertEqual(Templates.folderPageDetail(find("pdf")), "PDFs → Documents/PDF")
+        XCTAssertEqual(Templates.folderPageDetail(find("duplicates")), "Exact copies of a file already here → Trash (the earliest copy stays)")
+        XCTAssertEqual(Templates.folderPageDetail(find("screenshots")), "Screenshots → Pictures/Screenshots/year-month")
+        XCTAssertEqual(Templates.folderPageDetail(find("old-installers")), ".dmg, .pkg, .exe, .msi and .msix older than 7 days → Trash")
+        XCTAssertEqual(Templates.folderPageDetail(find("documents")), "Word & text files → Documents/Docs")
+    }
+}
+
 final class BatchTemplateTests: XCTestCase {
     private let folder = "~/Scans"
 

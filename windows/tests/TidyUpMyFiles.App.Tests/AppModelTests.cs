@@ -567,6 +567,29 @@ public sealed class AppModelTests : IDisposable
     }
 
     [Fact]
+    public void FolderPage_ShowsShortTextsWithTheFullOnesOnHover()
+    {
+        var (model, rules) = OpenInbox();
+        OnUi(() => model.Install(Templates.All.First(template => template.Id == "pdf"), Inbox));
+
+        Assert.Equal("Ready-made rules for Inbox", OnUi(() => rules.FolderDetail!.ReadyMadeTitle));
+        Assert.Equal(PathTools.ForDisplay(Inbox), OnUi(() => rules.FolderDetail!.ReadyMadeToolTip));
+        Assert.Equal(Templates.FolderPageDetail(Templates.All.First(template => template.Id == "images")), OnUi(() => Card(rules, "images").Detail));
+        Assert.StartsWith($"Images in {PathTools.ForDisplay(Inbox)} → ", OnUi(() => Card(rules, "images").FullDetail), StringComparison.Ordinal);
+        Assert.Equal("In Inbox", OnUi(() => Card(rules, "pdf").Card.UsedInText));
+    }
+
+    [Fact]
+    public void StartPageCard_NamesTheFolderShortlyOnItsButton()
+    {
+        var model = NewModel();
+        var card = OnUi(() => new TemplateCardModel(model, Templates.All.First(template => template.Id == "images"), target: null));
+
+        Assert.Equal("Add to Downloads", card.AddTitle);
+        Assert.Equal($"Add Images to {PathTools.ForDisplay(@"~\Downloads")}", card.AddName);
+    }
+
+    [Fact]
     public void MakeAllLive_AsksFirst_DecliningChangesNothing()
     {
         string? asked = null;

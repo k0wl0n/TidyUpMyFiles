@@ -346,6 +346,8 @@ struct TemplateCard: View {
 
     private var targetPath: String { target ?? template.folderPath }
     private var targetName: String { PathTools.abbreviate(PathTools.expandTilde(targetPath)) }
+    /// The button names the folder only ("Add to Downloads"); its accessibility label and help have the full path.
+    private var targetShortName: String { URL(fileURLWithPath: PathTools.expandTilde(targetPath)).lastPathComponent }
     private var addedHere: Bool { model.isInstalled(template, folderPath: targetPath) }
     private var isSelected: Bool { !addedHere && (selection?.wrappedValue.contains(template.id) ?? false) }
 
@@ -368,10 +370,14 @@ struct TemplateCard: View {
         VStack(alignment: .leading, spacing: 6) {
             GradientIcon(systemName: TemplateStyle.icon(template.id), gradient: TemplateStyle.gradient(template.id), size: 30)
             Text(template.title).font(.headline)
-            Text(TemplateText.detail(template, in: target)).font(.callout).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            // Short text (the folder page leaves out its own folder); the full one shows on hover.
+            Text(selection == nil ? PathTools.withoutHome(TemplateText.detail(template, in: target)) : Templates.folderPageDetail(template))
+                .font(.callout).foregroundStyle(.secondary)
+                .lineLimit(2)
+                .help(TemplateText.detail(template, in: target))
             if !having.isEmpty {
                 FolderChips(paths: having.map(\.path))
+                    .help(having.map(\.path).joined(separator: ", "))
             }
             Spacer(minLength: 0)
             HStack(spacing: 8) {
@@ -383,7 +389,7 @@ struct TemplateCard: View {
                         .padding(.vertical, 8)
                         .accessibilityLabel("\(template.title) already added to \(targetName)")
                 } else if selection == nil {
-                    Button("Add to \(targetName)") { model.install(template, folderPath: targetPath) }
+                    Button("Add to \(targetShortName)") { model.install(template, folderPath: targetPath) }
                         .buttonStyle(GradientButtonStyle())
                         .lineLimit(1)
                         .help("Add this rule to \(targetName) in preview mode")
@@ -450,7 +456,9 @@ struct FolderChips: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.done)
-            Text("In " + (paths.prefix(3).joined(separator: " · ") + (paths.count > 3 ? " +\(paths.count - 3)" : "")))
+            // Folder names only ("In Downloads · Documents"); the accessibility label has the full paths.
+            let names = paths.map { URL(fileURLWithPath: PathTools.expandTilde($0)).lastPathComponent }
+            Text("In " + (names.prefix(3).joined(separator: " · ") + (names.count > 3 ? " +\(names.count - 3)" : "")))
                 .lineLimit(1)
                 .truncationMode(.middle)
         }
@@ -538,7 +546,10 @@ struct FolderDetail: View {
                 }
                 Button("Send These to Preview") { model.previews += simulated.filter { new in !model.previews.contains { $0.id == new.id } } }
             }
-            Text("Ready-made rules for \(folder.path)").font(.headline).padding(.top, 10)
+            Text("Ready-made rules for \(URL(fileURLWithPath: PathTools.expandTilde(folder.path)).lastPathComponent)")
+                .font(.headline).padding(.top, 10)
+                .lineLimit(1)
+                .help(folder.path)
             Text("Tick the rules you want, then Add. Rules already here show “Added here”; the same rule can also be used in other folders.")
                 .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

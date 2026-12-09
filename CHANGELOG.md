@@ -11,6 +11,9 @@ Each release's notes on [GitHub Releases](../../releases) are generated from the
   in preview mode. Rules already in the folder show **Added here**.
 - **Make All Live** on a folder's page turns all of that folder's previewing rules live at once, after asking
   first. Turned-off rules stay as they are.
+- Ready-made rule cards are tidier. On a folder's page they leave out that folder. Paths in your home folder are
+  shortened (`Documents/PDF`), and the "In …" chips, the page title and the Add buttons use folder names. The
+  full text shows on hover.
 
 ### Windows version
 
@@ -27,8 +30,8 @@ Each release's notes on [GitHub Releases](../../releases) are generated from the
 - A drive without a Recycle Bin fails the Trash step instead of deleting anything.
 - Demo mode (`TIDYUP_DEMO_HOME`) only works inside its demo folder: real folders can't be watched or used as
   destinations there.
-- Paths are shown as full Windows paths (`C:\Users\you\Downloads`, `D:\Photos`) everywhere, ready-made rules
-  included, and say Recycle Bin instead of Trash. rules.yaml still stores `~\Downloads` so it stays portable,
+- Paths are shown as full Windows paths (`C:\Users\you\Downloads`, `D:\Photos`) and say Recycle Bin instead
+  of Trash. Ready-made rule cards keep them short (`Documents\PDF`) and show the full path on hover. rules.yaml still stores `~\Downloads` so it stays portable,
   and Mac files with `/` still load unchanged.
 - Watching a folder that is already watched selects it instead of adding it twice; a rules file that lists a
   folder twice shows a warning instead of being merged quietly.

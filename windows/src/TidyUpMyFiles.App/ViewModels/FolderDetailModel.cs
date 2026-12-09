@@ -120,7 +120,9 @@ public sealed class FolderDetailModel : ObservableObject, IDisposable
     public IReadOnlyList<MatchLine> SimulatedLines =>
         [.. simulated.Select(item => new MatchLine(System.IO.Path.GetFileName(item.File), $"{item.RuleName}: {item.Summary}"))];
 
-    public string ReadyMadeTitle => $"Ready-made rules for {folder.DisplayPath}";
+    public string ReadyMadeTitle => $"Ready-made rules for {(FolderPaths.LastName(folder.DisplayPath) is { Length: > 0 } name ? name : folder.DisplayPath)}";
+
+    public string ReadyMadeToolTip => folder.DisplayPath;
 
     public IReadOnlyList<SelectableTemplateModel> Gallery => gallery;
 
@@ -170,6 +172,7 @@ public sealed class FolderDetailModel : ObservableObject, IDisposable
         OnChanged(nameof(Enabled));
         OnChanged(nameof(IncludeSubfolders));
         OnChanged(nameof(ReadyMadeTitle));
+        OnChanged(nameof(ReadyMadeToolTip));
         BuildGallery();
         OnChanged(nameof(Gallery));
         SelectionChanged();

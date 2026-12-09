@@ -99,6 +99,14 @@ public static class PathTools
         return WithNativeSeparators(StripDevicePrefix(ExpandTilde(path)));
     }
 
+    /// <summary>Short text for cards: every path inside the home folder loses that prefix (<c>Documents\PDF</c>); others stay whole.</summary>
+    public static string WithoutHome(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var home = WithNativeSeparators(HomeDirectory).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        return text.Replace(home, "", StringComparison.OrdinalIgnoreCase);
+    }
+
     public static string ExpandTilde(string path)
     {
         if (path == "~")

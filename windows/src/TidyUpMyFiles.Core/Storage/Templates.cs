@@ -182,6 +182,18 @@ public static class Templates
         return (WithRules(config, index, rules), true);
     }
 
+    /// <summary>The card text on a folder's page: the page already names the folder, so the text leaves it out, with short paths.</summary>
+    public static string FolderPageDetail(Template template)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+        var savedBy = OperatingSystem.IsWindows() ? "Windows" : "Mac";
+        var text = template.Detail
+            .Replace("already in Downloads", "already here", StringComparison.Ordinal)
+            .Replace($" in {Shown(ScreenshotLocation.FolderPath)} (where your {savedBy} saves them)", "", StringComparison.Ordinal)
+            .Replace(" in Downloads", "", StringComparison.Ordinal);
+        return PathTools.WithoutHome(text);
+    }
+
     /// <summary>Adds each template's rule to <paramref name="folderPath"/> once, in catalog order. Also returns how many were added.</summary>
     public static (RulesConfig Config, int Added) InstallMany(IEnumerable<Template> templates, RulesConfig config, string folderPath)
     {

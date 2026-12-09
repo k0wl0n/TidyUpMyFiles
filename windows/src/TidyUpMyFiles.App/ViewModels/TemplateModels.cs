@@ -104,7 +104,10 @@ public sealed class TemplateCardModel
 
     public string Title => Template.Title;
 
-    public string Detail => TemplateStyle.Detail(Template, Target);
+    /// <summary>The description with short paths (<c>Documents\PDF</c>); <see cref="FullDetail"/> has them whole.</summary>
+    public string Detail => PathTools.WithoutHome(FullDetail);
+
+    public string FullDetail => TemplateStyle.Detail(Template, Target);
 
     public string Glyph => TemplateStyle.Glyph(Template.Id);
 
@@ -116,7 +119,8 @@ public sealed class TemplateCardModel
 
     public string AddedName => $"{Template.Title} already added to {TargetName}";
 
-    public string AddTitle => $"Add to {TargetName}";
+    /// <summary>The button names the folder only ("Add to Downloads"); its accessible name and tooltip have the full path.</summary>
+    public string AddTitle => $"Add to {(FolderPaths.LastName(TargetName) is { Length: > 0 } name ? name : TargetName)}";
 
     public string AddName => $"Add {Template.Title} to {TargetName}";
 
@@ -124,12 +128,12 @@ public sealed class TemplateCardModel
 
     public string MoreTitle => AddedHere ? "Other folder" : "More";
 
-    /// <summary>"In ~\Downloads · ~\Documents": where this rule is already used.</summary>
+    /// <summary>"In Downloads · Documents" (folder names; <see cref="UsedInName"/> has the full paths): where this rule is already used.</summary>
     public string? UsedInText
     {
         get
         {
-            var paths = model.FoldersHaving(Template).Select(folder => folder.DisplayPath).ToList();
+            var paths = model.FoldersHaving(Template).Select(folder => FolderPaths.LastName(folder.DisplayPath) is { Length: > 0 } name ? name : folder.DisplayPath).ToList();
             if (paths.Count == 0)
             {
                 return null;
@@ -169,6 +173,11 @@ public sealed class SelectableTemplateModel : ObservableObject
     public Template Template => Card.Template;
 
     public bool AddedHere => Card.AddedHere;
+
+    /// <summary>The page already names the folder, so the description leaves it out.</summary>
+    public string Detail => Templates.FolderPageDetail(Template);
+
+    public string FullDetail => Card.FullDetail;
 
     /// <summary>Always false once the rule is in this folder.</summary>
     public bool IsSelected

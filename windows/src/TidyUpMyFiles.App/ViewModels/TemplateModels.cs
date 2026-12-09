@@ -148,3 +148,59 @@ public sealed class TemplateCardModel
 
     public void Add() => model.Install(Template, TargetPath);
 }
+
+/// <summary>A ready-made rule card on a folder's page that can be ticked; the ticks belong to the page.</summary>
+public sealed class SelectableTemplateModel : ObservableObject
+{
+    private readonly ISet<string> ticked;
+    private readonly Action changed;
+
+    public SelectableTemplateModel(AppModel model, Template template, string folderPath, ISet<string> ticked, Action changed)
+    {
+        ArgumentNullException.ThrowIfNull(ticked);
+        Card = new TemplateCardModel(model, template, folderPath);
+        this.ticked = ticked;
+        this.changed = changed;
+    }
+
+    /// <summary>Title, description, icon and the "More" menu, as on every ready-made card.</summary>
+    public TemplateCardModel Card { get; }
+
+    public Template Template => Card.Template;
+
+    public bool AddedHere => Card.AddedHere;
+
+    /// <summary>Always false once the rule is in this folder.</summary>
+    public bool IsSelected
+    {
+        get => !AddedHere && ticked.Contains(Template.Id);
+        set
+        {
+            if (AddedHere || value == IsSelected)
+            {
+                return;
+            }
+
+            if (value)
+            {
+                ticked.Add(Template.Id);
+            }
+            else
+            {
+                ticked.Remove(Template.Id);
+            }
+
+            OnChanged();
+            OnChanged(nameof(AccessibleName));
+            changed();
+        }
+    }
+
+    public string AccessibleName => $"{Template.Title}, {(AddedHere ? "already added here" : IsSelected ? "selected" : "not selected")}";
+
+    internal void Refresh()
+    {
+        OnChanged(nameof(IsSelected));
+        OnChanged(nameof(AccessibleName));
+    }
+}

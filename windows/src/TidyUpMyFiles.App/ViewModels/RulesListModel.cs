@@ -14,11 +14,21 @@ public abstract class RulesRowModel(Guid folderId) : ObservableObject
     public abstract Guid? RuleId { get; }
 }
 
-public sealed class FolderRowModel(WatchedFolder folder) : RulesRowModel(folder.Id)
+public sealed class FolderRowModel : RulesRowModel
 {
-    private WatchedFolder folder = folder;
+    private WatchedFolder folder;
+
+    public FolderRowModel(WatchedFolder folder, Action<Guid> makeAllLive)
+        : base(folder.Id)
+    {
+        this.folder = folder;
+        MakeAllLiveCommand = new RelayCommand(() => makeAllLive(FolderId), () => this.folder.PreviewRuleCount > 0);
+    }
 
     public override Guid? RuleId => null;
+
+    /// <summary>The right-click "Make All Live": asks, then turns the folder's preview rules live.</summary>
+    public RelayCommand MakeAllLiveCommand { get; }
 
     /// <summary>The folder's own name, shown in bold ("Downloads").</summary>
     public string Name => FolderPaths.LastName(folder.DisplayPath) is { Length: > 0 } name ? name : folder.DisplayPath;
@@ -39,6 +49,7 @@ public sealed class FolderRowModel(WatchedFolder folder) : RulesRowModel(folder.
     {
         folder = current;
         OnChanged(string.Empty);
+        MakeAllLiveCommand.Refresh();
     }
 }
 
@@ -146,6 +157,9 @@ public sealed class RulesListModel : ObservableObject, IDisposable
 
     /// <summary>Asked before a whole folder is removed (the view shows a dialog); null removes without asking.</summary>
     public Func<string, bool>? ConfirmRemoveFolder { get; set; }
+
+    /// <summary>Asked before a folder's preview rules turn live (the view shows a dialog); null never turns them live.</summary>
+    public Func<string, bool>? ConfirmMakeAllLive { get; set; }
 
     /// <summary>Bound to the sidebar's selection.</summary>
     public RulesRowModel? SelectedRow
@@ -269,6 +283,19 @@ public sealed class RulesListModel : ObservableObject, IDisposable
         ReplaceFolder(folder with { Rules = [.. rules] });
     }
 
+    /// <summary>Asks <see cref="ConfirmMakeAllLive"/>, then turns the folder's enabled preview rules live.</summary>
+    public void MakeFolderLive(Guid folderId)
+    {
+        if (FolderById(folderId) is not { PreviewRuleCount: > 0 } folder
+            || ConfirmMakeAllLive is not { } confirm
+            || !confirm(AppModel.MakeAllLiveQuestion(folder.PreviewRuleCount, folder.DisplayPath)))
+        {
+            return;
+        }
+
+        model.MakeFolderLive(folderId);
+    }
+
     /// <summary>Saves one rule (matched by its id) into its folder.</summary>
     public void UpdateRule(Guid folderId, Rule rule)
     {
@@ -377,7 +404,7 @@ public sealed class RulesListModel : ObservableObject, IDisposable
                 Rows.Clear();
                 foreach (var folder in folders)
                 {
-                    Rows.Add(new FolderRowModel(folder));
+                    Rows.Add(new FolderRowModel(folder, MakeFolderLive));
                     foreach (var rule in folder.Rules)
                     {
                         Rows.Add(new RuleRowModel(folder.Id, rule, this));
@@ -447,7 +474,9 @@ public sealed class RulesListModel : ObservableObject, IDisposable
             return new RuleEditorModel(model, folder, rule, updated => UpdateRule(folder.Id, updated));
         }
 
-        if (detail is FolderDetailModel folderDetail && folderDetail.FolderId == folder.Id)
+        // Reloaded rules get new ids; the same folder keeps its page (and its ticks).
+        if (detail is FolderDetailModel folderDetail
+            && (folderDetail.FolderId == folder.Id || (FolderById(folderDetail.FolderId) is null && folderDetail.Saved.Path == folder.Path)))
         {
             if (!folderDetail.Saved.Equals(folder))
             {
@@ -457,7 +486,7 @@ public sealed class RulesListModel : ObservableObject, IDisposable
             return folderDetail;
         }
 
-        return new FolderDetailModel(model, folder, ReplaceFolder);
+        return new FolderDetailModel(model, folder, ReplaceFolder, MakeFolderLive);
     }
 
     private void RememberSelectionNames()

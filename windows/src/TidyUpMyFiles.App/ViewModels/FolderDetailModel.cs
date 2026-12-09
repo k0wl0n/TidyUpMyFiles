@@ -12,13 +12,16 @@ public sealed class FolderDetailModel : ObservableObject, IDisposable
 {
     private readonly AppModel model;
     private readonly Action<WatchedFolder> commit;
+    private readonly HashSet<string> ticked = [];
+    private IReadOnlyList<SelectableTemplateModel> gallery = [];
     private WatchedFolder folder;
     private string path;
     private string? pathError;
     private bool simulating;
     private IReadOnlyList<PreviewItem> simulated = [];
 
-    public FolderDetailModel(AppModel model, WatchedFolder folder, Action<WatchedFolder> commit)
+    /// <param name="makeAllLive">Asks, then turns this folder's preview rules live (shared with the sidebar's menu).</param>
+    public FolderDetailModel(AppModel model, WatchedFolder folder, Action<WatchedFolder> commit, Action<Guid> makeAllLive)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(folder);
@@ -30,6 +33,11 @@ public sealed class FolderDetailModel : ObservableObject, IDisposable
         RunNowCommand = new RelayCommand(() => model.RunNow(this.folder));
         SimulateCommand = new RelayCommand(Simulate, () => !simulating);
         SendToPreviewCommand = new RelayCommand(SendToPreview);
+        SelectAllCommand = new RelayCommand(SelectAll);
+        DeselectAllCommand = new RelayCommand(DeselectAll);
+        AddSelectedCommand = new RelayCommand(AddSelected, () => SelectedCount > 0);
+        MakeAllLiveCommand = new RelayCommand(() => makeAllLive(this.folder.Id), () => HasPreviewRules);
+        BuildGallery();
     }
 
     public Guid FolderId => folder.Id;
@@ -44,6 +52,14 @@ public sealed class FolderDetailModel : ObservableObject, IDisposable
     public RelayCommand SimulateCommand { get; }
 
     public RelayCommand SendToPreviewCommand { get; }
+
+    public RelayCommand SelectAllCommand { get; }
+
+    public RelayCommand DeselectAllCommand { get; }
+
+    public RelayCommand AddSelectedCommand { get; }
+
+    public RelayCommand MakeAllLiveCommand { get; }
 
     /// <summary>Typed text is saved once it is a full path to a folder TidyUpMyFiles may use.</summary>
     public string Path
@@ -106,7 +122,22 @@ public sealed class FolderDetailModel : ObservableObject, IDisposable
 
     public string ReadyMadeTitle => $"Ready-made rules for {folder.DisplayPath}";
 
-    public IReadOnlyList<TemplateCardModel> Gallery => [.. Templates.All.Select(template => new TemplateCardModel(model, template, folder.Path))];
+    public IReadOnlyList<SelectableTemplateModel> Gallery => gallery;
+
+    public int SelectedCount => gallery.Count(card => card.IsSelected);
+
+    public string SelectionText => $"{SelectedCount.ToString(CultureInfo.CurrentCulture)} selected";
+
+    public string AddSelectedTitle => SelectedCount switch
+    {
+        0 => "Add Rules",
+        1 => "Add 1 Rule",
+        var count => $"Add {count.ToString(CultureInfo.CurrentCulture)} Rules",
+    };
+
+    public bool HasPreviewRules => folder.PreviewRuleCount > 0;
+
+    public string MakeAllLiveTitle => $"Make All Live ({folder.PreviewRuleCount.ToString(CultureInfo.CurrentCulture)} in preview)";
 
     /// <summary>Takes in the folder as it is now in the rules (after this screen's save, or a change from elsewhere).</summary>
     public void Reload(WatchedFolder current)
@@ -119,7 +150,9 @@ public sealed class FolderDetailModel : ObservableObject, IDisposable
             path = current.DisplayPath;
         }
 
+        BuildGallery();
         OnChanged(string.Empty);
+        MakeAllLiveCommand.Refresh();
     }
 
     public void Dispose() => model.EditsIncomplete = false;
@@ -136,7 +169,51 @@ public sealed class FolderDetailModel : ObservableObject, IDisposable
         OnChanged(nameof(Enabled));
         OnChanged(nameof(IncludeSubfolders));
         OnChanged(nameof(ReadyMadeTitle));
+        BuildGallery();
         OnChanged(nameof(Gallery));
+        SelectionChanged();
+    }
+
+    /// <summary>New cards for the folder as it is now; the ticks are kept by template id.</summary>
+    private void BuildGallery() =>
+        gallery = [.. Templates.All.Select(template => new SelectableTemplateModel(model, template, folder.Path, ticked, SelectionChanged))];
+
+    private void SelectionChanged()
+    {
+        OnChanged(nameof(SelectedCount));
+        OnChanged(nameof(SelectionText));
+        OnChanged(nameof(AddSelectedTitle));
+        AddSelectedCommand.Refresh();
+    }
+
+    private void SelectAll()
+    {
+        ticked.UnionWith(gallery.Where(card => !card.AddedHere).Select(card => card.Template.Id));
+        RefreshTicks();
+    }
+
+    private void DeselectAll()
+    {
+        ticked.Clear();
+        RefreshTicks();
+    }
+
+    private void RefreshTicks()
+    {
+        foreach (var card in gallery)
+        {
+            card.Refresh();
+        }
+
+        SelectionChanged();
+    }
+
+    private void AddSelected()
+    {
+        var chosen = gallery.Where(card => card.IsSelected).Select(card => card.Template).ToList();
+        ticked.Clear();
+        model.InstallMany(chosen, folder.Path);
+        RefreshTicks();
     }
 
     private void Choose()

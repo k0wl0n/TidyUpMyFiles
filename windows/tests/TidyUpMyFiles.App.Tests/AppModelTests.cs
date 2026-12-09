@@ -520,6 +520,22 @@ public sealed class AppModelTests : IDisposable
     }
 
     [Fact]
+    public void FolderPage_KeepsSavingAfterAReloadThatChangedAnotherFolder()
+    {
+        var other = Path.Combine(Root, "Other");
+        Directory.CreateDirectory(other);
+        var (model, rules) = OpenInbox();
+        OnUi(() => Card(rules, "images").IsSelected = true);
+
+        new RulesStore(RulesFile).Save(new RulesConfig(Folders: [new WatchedFolder(Inbox), new WatchedFolder(other)]));
+        Assert.True(WaitUntil(() => model.Config.Folders.Count == 2), "the outside change is loaded");
+        OnUi(() => rules.FolderDetail!.Enabled = false);
+
+        Assert.False(OnUi(() => model.Config.Folders[0].Enabled));
+        Assert.True(OnUi(() => Card(rules, "images").IsSelected));
+    }
+
+    [Fact]
     public void MakeAllLive_AsksFirst_DecliningChangesNothing()
     {
         string? asked = null;

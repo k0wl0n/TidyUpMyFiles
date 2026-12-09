@@ -478,7 +478,8 @@ public sealed class RulesListModel : ObservableObject, IDisposable
         if (detail is FolderDetailModel folderDetail
             && (folderDetail.FolderId == folder.Id || (FolderById(folderDetail.FolderId) is null && folderDetail.Saved.Path == folder.Path)))
         {
-            if (!folderDetail.Saved.Equals(folder))
+            // Equals ignores ids, so a page carried over from before a reload takes in the new id here too.
+            if (!folderDetail.Saved.Equals(folder) || folderDetail.FolderId != folder.Id)
             {
                 folderDetail.Reload(folder);
             }

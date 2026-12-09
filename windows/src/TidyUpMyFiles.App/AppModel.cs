@@ -1767,7 +1767,6 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
         Message = added == 0 ? "All recommended rules are already set up." : $"Added {added} recommended rule(s) in preview mode.";
     }
 
-    /// <summary>Turns the recommended rules from preview into live tidying.</summary>
     /// <summary>Adds the ready-made rules to <paramref name="folderPath"/>, each in preview mode, as one change.</summary>
     public void InstallMany(IReadOnlyList<Template> templates, string folderPath)
     {
@@ -1804,6 +1803,7 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
 
     private static string RulesText(int count) => count == 1 ? "1 rule" : $"{count.ToString(CultureInfo.CurrentCulture)} rules";
 
+    /// <summary>Turns the recommended rules from preview into live tidying.</summary>
     public void MakeRecommendedLive()
     {
         var (updated, changed) = Templates.MakeRecommendedLive(config);

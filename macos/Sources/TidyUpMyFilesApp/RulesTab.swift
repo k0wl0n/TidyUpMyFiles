@@ -15,6 +15,8 @@ enum RuleSelection: Hashable {
 struct RulesTab: View {
     @EnvironmentObject private var model: AppModel
     @State private var selection: RuleSelection?
+    /// The selected folder's path, to find it again after rules.yaml is reloaded (which gives every folder a new id).
+    @State private var selectedFolderPath: String?
     /// Where the gallery adds ready-made rules; nil means each rule's usual folder.
     @State private var galleryTarget: String?
 
@@ -32,6 +34,21 @@ struct RulesTab: View {
                 .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Theme.cardStroke))
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
+        .onChange(of: selection) { _ in selectedFolderPath = selectedFolder?.path }
+        .onChange(of: model.config) { _ in keepFolderAfterReload() }
+    }
+
+    /// The folder selected before a reload, now under its new id.
+    private var reloadedFolder: WatchedFolder? {
+        guard let path = selectedFolderPath else { return nil }
+        return model.config.folders.first { $0.path == path }
+    }
+
+    private func keepFolderAfterReload() {
+        if case .folder(let id) = selection, !model.config.folders.contains(where: { $0.id == id }), let same = reloadedFolder {
+            selection = .folder(same.id)
+        }
+        selectedFolderPath = selectedFolder?.path
     }
 
     // MARK: Sidebar
@@ -138,7 +155,8 @@ struct RulesTab: View {
                 emptyState
             }
         case .folder(let folderID):
-            if let binding = folderBinding(folderID) {
+            // Falls back to the same folder by path, so the page (and its ticks) stays through a reload.
+            if let binding = folderBinding(folderID) ?? reloadedFolder.flatMap({ folderBinding($0.id) }) {
                 FolderDetail(folder: binding)
             } else {
                 emptyState
@@ -385,21 +403,22 @@ struct TemplateCard: View {
         .frame(maxWidth: .infinity, minHeight: 150, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.cardFill))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(stroke))
-        .overlay(alignment: .topTrailing) {
-            if selection != nil {
-                Image(systemName: addedHere || isSelected ? "checkmark.circle.fill" : "circle")
-                    .font(.title3)
-                    .foregroundStyle(addedHere ? Theme.done : isSelected ? Color.accentColor : Color.secondary)
-                    .padding(12)
-                    .accessibilityHidden(true)
-            }
-        }
         .opacity(selection != nil && addedHere ? 0.6 : 1)
         .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        // The "More" menu takes its own clicks, so only the rest of the card ticks.
+        // Clicking the card ticks it; the "More" menu takes its own clicks.
         .onTapGesture { toggle() }
-        .accessibilityValue(selection == nil ? "" : addedHere ? "already added here" : isSelected ? "selected" : "not selected")
-        .accessibilityAction(named: isSelected ? "Deselect" : "Select") { toggle() }
+        // Added after the tap gesture, so a click on the box is handled once, by the box. It is also the
+        // keyboard and VoiceOver way to tick a card.
+        .overlay(alignment: .topTrailing) {
+            if selection != nil {
+                Toggle(template.title, isOn: Binding(get: { addedHere || isSelected }, set: { _ in toggle() }))
+                    .toggleStyle(.checkbox)
+                    .labelsHidden()
+                    .disabled(addedHere)
+                    .padding(12)
+                    .help(addedHere ? "Already in this folder" : "Tick to add this rule with the others")
+            }
+        }
     }
 }
 
@@ -528,7 +547,8 @@ struct FolderDetail: View {
         .padding(20)
         }
         .safeAreaInset(edge: .bottom) { selectionBar }
-        .onChange(of: folder.id) { _ in selection = [] }
+        // Another folder forgets the ticks; the same folder after a reload (new id, same path) keeps them.
+        .onChange(of: folder.path) { _ in selection = [] }
         .alert("Make all live?", isPresented: $confirmMakeLive) {
             Button("Make Live") { model.makeFolderLive(folder.id) }
             Button("Cancel", role: .cancel) {}

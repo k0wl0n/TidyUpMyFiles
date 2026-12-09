@@ -72,6 +72,12 @@ public sealed class ViewsSmokeTests : IDisposable
             window.StageScene("rules-folder");
             window.UpdateLayout();
             Assert.Contains(Descendants<TextBlock>(window), text => text.Text == "Include items in subfolders" || text.Text.StartsWith("Ready-made rules for", StringComparison.Ordinal));
+            var buttons = Descendants<Button>(window).Select(button => button.Content as string).ToList();
+            Assert.Contains("Select All", buttons);
+            Assert.Contains("Deselect All", buttons);
+            Assert.Contains("Make All Live (2 in preview)", buttons);
+            Assert.False(Descendants<Button>(window).Single(button => button.Content as string == "Add Rules").IsEnabled);
+            Assert.Equal(Templates.All.Count, Descendants<CheckBox>(window).Count(box => box.DataContext is SelectableTemplateModel));
 
             model.Section = AppSection.Overview;
             window.UpdateLayout();

@@ -16,6 +16,9 @@ public partial class RulesView : UserControl
         model.ConfirmRemoveFolder = question =>
             MessageBox.Show(Window.GetWindow(this), question, "Remove folder?", MessageBoxButton.OKCancel, MessageBoxImage.Question)
                 == MessageBoxResult.OK;
+        model.ConfirmMakeAllLive = question =>
+            MessageBox.Show(Window.GetWindow(this), question, "Make all live?", MessageBoxButton.OKCancel, MessageBoxImage.Question)
+                == MessageBoxResult.OK;
     }
 
     public RulesListModel Model { get; }

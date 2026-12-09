@@ -139,6 +139,87 @@
         </Border>
     </DataTemplate>
 
+    <!-- A ready-made rule card on a folder's page: the whole card is a tick box; "More" sits above it so it never ticks. -->
+    <DataTemplate DataType="{x:Type vm:SelectableTemplateModel}">
+        <Grid Margin="0,0,12,12">
+            <CheckBox IsChecked="{Binding IsSelected}" Cursor="Hand" AutomationProperties.Name="{Binding AccessibleName}"
+                      ToolTip="Tick to add this rule with the others">
+                <CheckBox.Style>
+                    <Style TargetType="CheckBox">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding AddedHere}" Value="True">
+                                <Setter Property="IsEnabled" Value="False" />
+                                <Setter Property="ToolTip" Value="Already in this folder" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </CheckBox.Style>
+                <CheckBox.Template>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Border x:Name="Card" Background="{DynamicResource CardFillBrush}" BorderBrush="{DynamicResource CardStrokeBrush}"
+                                BorderThickness="1" CornerRadius="14" Padding="14" MinHeight="150">
+                            <Grid>
+                                <Border x:Name="Tick" Width="22" Height="22" CornerRadius="11" BorderThickness="1.5"
+                                        HorizontalAlignment="Right" VerticalAlignment="Top"
+                                        BorderBrush="{DynamicResource TextSecondaryBrush}" Background="Transparent">
+                                    <TextBlock x:Name="TickGlyph" Text="&#xE73E;" Style="{StaticResource Glyph}" FontSize="12" Foreground="White"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                                </Border>
+                                <ContentPresenter x:Name="Body" />
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource SectionOverviewBrush}" />
+                                <Setter TargetName="Tick" Property="Background" Value="{DynamicResource SectionOverviewBrush}" />
+                                <Setter TargetName="Tick" Property="BorderBrush" Value="{DynamicResource SectionOverviewBrush}" />
+                                <Setter TargetName="TickGlyph" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Card" Property="BorderThickness" Value="2" />
+                                <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource TextPrimaryBrush}" />
+                            </Trigger>
+                            <DataTrigger Binding="{Binding AddedHere}" Value="True">
+                                <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource DoneBrush}" />
+                                <Setter TargetName="Tick" Property="Background" Value="{DynamicResource DoneBrush}" />
+                                <Setter TargetName="Tick" Property="BorderBrush" Value="{DynamicResource DoneBrush}" />
+                                <Setter TargetName="TickGlyph" Property="Visibility" Value="Visible" />
+                                <Setter TargetName="Body" Property="Opacity" Value="0.6" />
+                            </DataTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </CheckBox.Template>
+                <StackPanel Margin="0,0,0,44">
+                    <views:IconTile HorizontalAlignment="Left" Background="{Binding Card.BrushKey, Converter={StaticResource BrushFromKey}}"
+                                    Size="36" Glyph="{Binding Card.Glyph}" />
+                    <TextBlock Text="{Binding Card.Title}" Style="{StaticResource Heading}" Margin="0,8,28,2" />
+                    <TextBlock Text="{Binding Card.Detail}" Style="{StaticResource Caption}" FontSize="13" />
+                    <Border Margin="0,8,0,0" CornerRadius="9" Padding="8,3" HorizontalAlignment="Left"
+                            Background="{DynamicResource RowFillActiveBrush}"
+                            Visibility="{Binding Card.UsedInText, Converter={StaticResource VisibleWhenSet}}"
+                            AutomationProperties.Name="{Binding Card.UsedInName}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE930;" Style="{StaticResource Glyph}" Foreground="{DynamicResource DoneBrush}" Margin="0,0,6,0" />
+                            <TextBlock Text="{Binding Card.UsedInText}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </CheckBox>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="15,0,0,15">
+                <Button views:DropDown.Menu="{Binding Card.MoreMenu}" ToolTip="Add this rule to another folder too"
+                        AutomationProperties.Name="{Binding Card.MoreTitle}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE8F4;" Style="{StaticResource Glyph}" Margin="0,0,6,0" />
+                        <TextBlock Text="{Binding Card.MoreTitle}" />
+                    </StackPanel>
+                </Button>
+                <TextBlock Text="Added here" FontWeight="SemiBold" Foreground="{DynamicResource DoneBrush}" Margin="12,0,0,0"
+                           VerticalAlignment="Center" Visibility="{Binding AddedHere, Converter={StaticResource VisibleWhenTrue}}" />
+            </StackPanel>
+        </Grid>
+    </DataTemplate>
+
     <!-- Two columns of ready-made rule cards. -->
     <Style x:Key="TemplateGrid" TargetType="ItemsControl">
         <Setter Property="Focusable" Value="False" />

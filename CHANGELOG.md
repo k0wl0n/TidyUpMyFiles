@@ -5,6 +5,8 @@ Each release's notes on [GitHub Releases](../../releases) are generated from the
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-09
+
 ### Rules
 
 - On a folder's page, tick several ready-made rules (or **Select All**) and add them in one click; they start
@@ -41,6 +43,8 @@ Each release's notes on [GitHub Releases](../../releases) are generated from the
 - The big Scan button looks and moves like the Mac one: it slowly breathes while it waits (not while busy, not
   when everything is tidy, and never when Windows "Animation effects" is off) and shows a progress ring while
   working. Section icons are larger rounded tiles like the Mac's, and the app icon is sharp at small sizes.
+
+## [0.2.0] - 2026-11-27
 
 ### Changed
 

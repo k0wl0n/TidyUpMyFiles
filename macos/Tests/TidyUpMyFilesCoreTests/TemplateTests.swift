@@ -225,3 +225,38 @@ final class TemplateTargetFolderTests: XCTestCase {
         XCTAssertEqual(config.folders.first { $0.path == "~/Documents" }?.rules.map(\.name), ["Images"])
     }
 }
+
+final class BatchTemplateTests: XCTestCase {
+    private let folder = "~/Scans"
+
+    private func find(_ id: String) -> Templates.Template { Templates.all.first { $0.id == id }! }
+
+    func testInstallManyAddsEachOnceInCatalogOrder() {
+        var config = RulesConfig(folders: [WatchedFolder(path: folder)])
+        Templates.install(find("pdf"), into: &config, folderPath: folder)
+        XCTAssertEqual(Templates.install([find("documents"), find("pdf"), find("images")], into: &config, folderPath: folder), 2)
+        let expected = Templates.all.map(\.id).filter { ["images", "pdf", "documents"].contains($0) }
+        XCTAssertEqual(config.folders.map { $0.rules.compactMap(\.templateID) }, [expected])
+    }
+
+    func testInstallManyWithNothingNewAddsNothing() {
+        var config = RulesConfig(folders: [WatchedFolder(path: folder)])
+        Templates.install([find("images"), find("pdf")], into: &config, folderPath: folder)
+        let before = config
+        XCTAssertEqual(Templates.install([find("images"), find("pdf")], into: &config, folderPath: folder), 0)
+        XCTAssertEqual(config, before)
+    }
+
+    func testMakePreviewRulesLiveChangesOnlyEnabledPreviewRules() {
+        let previewOn = Rule(name: "On", condition: .fileExtension(["pdf"]), actions: [.trash])
+        let previewOff = Rule(name: "Off", enabled: false, condition: .fileExtension(["pdf"]), actions: [.trash])
+        let live = Rule(name: "Live", mode: .live, condition: .fileExtension(["pdf"]), actions: [.trash])
+        var watched = WatchedFolder(path: folder, rules: [previewOn, previewOff, live])
+        XCTAssertEqual(watched.previewRuleCount, 1)
+        XCTAssertEqual(watched.makePreviewRulesLive(), 1)
+        var expected = previewOn
+        expected.mode = .live
+        XCTAssertEqual(watched.rules, [expected, previewOff, live])
+        XCTAssertEqual(watched.previewRuleCount, 0)
+    }
+}

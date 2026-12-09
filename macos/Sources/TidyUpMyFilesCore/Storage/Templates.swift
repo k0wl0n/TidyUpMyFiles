@@ -159,6 +159,12 @@ public enum Templates {
         return true
     }
 
+    /// Adds each template's rule to `folderPath` once, in catalog order. Returns how many were added.
+    @discardableResult
+    public static func install(_ templates: [Template], into config: inout RulesConfig, folderPath: String) -> Int {
+        templates.filter { install($0, into: &config, folderPath: folderPath) }.count
+    }
+
     /// Earlier versions of ready-made rules, by template id. A rule still exactly like one of these was never
     /// edited by the person, so it can safely take the current version.
     private static let previousVersions: [String: [(condition: Condition, actions: [Action])]] = [

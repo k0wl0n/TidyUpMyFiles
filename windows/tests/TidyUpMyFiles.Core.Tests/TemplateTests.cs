@@ -360,3 +360,50 @@ public sealed class RecommendedRoutingTests : SandboxTest
         });
     }
 }
+
+public sealed class BatchTemplateTests
+{
+    private const string Folder = @"~\Scans";
+
+    private static Template Find(string id) => Templates.All.First(template => template.Id == id);
+
+    [Fact]
+    public void InstallMany_AddsEachOnceInCatalogOrder()
+    {
+        var config = Templates.Install(Find("pdf"), new RulesConfig(Folders: [new WatchedFolder(Folder)]), Folder).Config;
+
+        var (updated, added) = Templates.InstallMany([Find("documents"), Find("pdf"), Find("images")], config, Folder);
+
+        Assert.Equal(2, added);
+        var expected = Templates.All.Select(template => template.Id).Where(id => id is "images" or "pdf" or "documents");
+        Assert.Equal(expected, updated.Folders.Single().Rules.Select(rule => rule.TemplateId));
+    }
+
+    [Fact]
+    public void InstallMany_NothingNew_ReturnsZeroAndSameConfig()
+    {
+        var first = Templates.InstallMany([Find("images"), Find("pdf")], new RulesConfig(Folders: [new WatchedFolder(Folder)]), Folder).Config;
+
+        var (again, added) = Templates.InstallMany([Find("images"), Find("pdf")], first, Folder);
+
+        Assert.Equal(0, added);
+        Assert.Equal(first, again);
+    }
+
+    [Fact]
+    public void WithPreviewRulesLive_ChangesOnlyEnabledPreviewRules()
+    {
+        var condition = new Condition.FileExtension(["pdf"]);
+        var previewOn = new Rule("On", condition, [new RuleAction.Trash()]);
+        var previewOff = new Rule("Off", condition, [new RuleAction.Trash()], Enabled: false);
+        var live = new Rule("Live", condition, [new RuleAction.Trash()], Mode: RuleMode.Live);
+        var folder = new WatchedFolder(Folder, Rules: [previewOn, previewOff, live]);
+
+        Assert.Equal(1, folder.PreviewRuleCount);
+        var updated = folder.WithPreviewRulesLive();
+
+        Assert.Equal(folder.Id, updated.Id);
+        Assert.Equal([previewOn with { Mode = RuleMode.Live }, previewOff, live], updated.Rules);
+        Assert.Equal(0, updated.PreviewRuleCount);
+    }
+}

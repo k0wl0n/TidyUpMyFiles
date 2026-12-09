@@ -182,6 +182,21 @@ public static class Templates
         return (WithRules(config, index, rules), true);
     }
 
+    /// <summary>Adds each template's rule to <paramref name="folderPath"/> once, in catalog order. Also returns how many were added.</summary>
+    public static (RulesConfig Config, int Added) InstallMany(IEnumerable<Template> templates, RulesConfig config, string folderPath)
+    {
+        ArgumentNullException.ThrowIfNull(templates);
+        var added = 0;
+        foreach (var template in templates)
+        {
+            var result = Install(template, config, folderPath);
+            config = result.Config;
+            added += result.Added ? 1 : 0;
+        }
+
+        return (config, added);
+    }
+
     private sealed record PreviousVersion(Condition Condition, EquatableList<RuleAction> Actions);
 
     /// <summary>

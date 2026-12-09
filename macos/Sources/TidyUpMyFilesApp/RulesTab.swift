@@ -528,10 +528,6 @@ struct FolderDetail: View {
                         simulating = false
                     }
                 }
-                if folder.previewRuleCount > 0 {
-                    Button("Make All Live (\(folder.previewRuleCount) in preview)") { confirmMakeLive = true }
-                        .help("Turn every preview rule in this folder live (asks first)")
-                }
                 if simulating { ProgressView().controlSize(.small) }
             }
             if !simulated.isEmpty {
@@ -569,9 +565,14 @@ struct FolderDetail: View {
         }
     }
 
-    /// Always in view: tick ready-made rules above, then add them together.
+    /// Always in view: turn this folder's preview rules live, or tick ready-made rules above and add them together.
     private var selectionBar: some View {
         HStack(spacing: 8) {
+            if folder.previewRuleCount > 0 {
+                Button("Make All Live (\(folder.previewRuleCount) in preview)") { confirmMakeLive = true }
+                    .help("Turn every preview rule in this folder live (asks first)")
+                    .padding(.trailing, 8)
+            }
             Text("\(chosen.count) selected")
             Spacer()
             Button("Select All") {

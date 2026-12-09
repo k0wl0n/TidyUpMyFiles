@@ -87,7 +87,7 @@
         <!-- Right side: a folder -->
         <DataTemplate DataType="{x:Type vm:FolderDetailModel}">
             <DockPanel>
-            <!-- Always in view: tick ready-made rules below, then add them together. -->
+            <!-- Always in view: turn this folder's preview rules live, or tick ready-made rules below and add them together. -->
             <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource CardStrokeBrush}" BorderThickness="0,1,0,0" Padding="20,10">
                 <DockPanel>
                     <Button DockPanel.Dock="Right" Content="{Binding AddSelectedTitle}" Command="{Binding AddSelectedCommand}"
@@ -95,6 +95,9 @@
                     <Button DockPanel.Dock="Right" Content="Deselect All" Command="{Binding DeselectAllCommand}" Margin="0,0,8,0" />
                     <Button DockPanel.Dock="Right" Content="Select All" Command="{Binding SelectAllCommand}" Margin="0,0,8,0"
                             ToolTip="Tick every ready-made rule not yet in this folder" />
+                    <Button DockPanel.Dock="Left" Content="{Binding MakeAllLiveTitle}" Command="{Binding MakeAllLiveCommand}" Margin="0,0,16,0"
+                            ToolTip="Turn every preview rule in this folder live (asks first)"
+                            Visibility="{Binding HasPreviewRules, Converter={StaticResource VisibleWhenTrue}}" />
                     <TextBlock Text="{Binding SelectionText}" VerticalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}" />
                 </DockPanel>
             </Border>
@@ -116,9 +119,6 @@
                                 ToolTip="Handle what is already in the folder with the live rules" />
                         <Button Content="Simulate" Command="{Binding SimulateCommand}" Margin="8,0,0,0"
                                 ToolTip="Shows what the rules would do now. Nothing moves." />
-                        <Button Content="{Binding MakeAllLiveTitle}" Command="{Binding MakeAllLiveCommand}" Margin="8,0,0,0"
-                                ToolTip="Turn every preview rule in this folder live (asks first)"
-                                Visibility="{Binding HasPreviewRules, Converter={StaticResource VisibleWhenTrue}}" />
                         <ProgressBar IsIndeterminate="True" Width="60" Height="4" Margin="10,0,0,0" VerticalAlignment="Center"
                                      AutomationProperties.Name="Simulating"
                                      Visibility="{Binding Simulating, Converter={StaticResource VisibleWhenTrue}}" />

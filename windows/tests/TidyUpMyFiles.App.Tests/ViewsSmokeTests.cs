@@ -68,6 +68,7 @@ public sealed class ViewsSmokeTests : IDisposable
             Assert.NotEmpty(Descendants<ActionEditor>(window));
             Assert.Contains(Descendants<TextBlock>(window), text => text.Text == "Shortcuts are a Mac feature; this step is skipped on Windows");
             Assert.Contains(Descendants<TextBlock>(window), text => text.Text == "Only TidyUpMyFiles sees this colour.");
+            Assert.Contains(Descendants<TextBlock>(window), text => text.Text == "Changes are saved as you make them.");
 
             window.StageScene("rules-folder");
             window.UpdateLayout();
@@ -76,6 +77,10 @@ public sealed class ViewsSmokeTests : IDisposable
             Assert.Contains("Select All", buttons);
             Assert.Contains("Deselect All", buttons);
             Assert.Contains("Make All Live (2 in preview)", buttons);
+            // In the bar that is always in view, beside Add, not at the top of the scrolling page.
+            Assert.Same(
+                VisualTreeHelper.GetParent(Descendants<Button>(window).Single(button => button.Content as string == "Make All Live (2 in preview)")),
+                VisualTreeHelper.GetParent(Descendants<Button>(window).Single(button => button.Content as string == "Add Rules")));
             Assert.False(Descendants<Button>(window).Single(button => button.Content as string == "Add Rules").IsEnabled);
             var cards = Descendants<CheckBox>(window).Where(box => box.DataContext is SelectableTemplateModel).ToList();
             Assert.Equal(Templates.All.Count, cards.Count);

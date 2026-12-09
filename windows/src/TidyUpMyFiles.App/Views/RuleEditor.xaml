@@ -36,6 +36,7 @@
                 </StackPanel>
                 <CheckBox Content="Continue matching after this rule" IsChecked="{Binding ContinueMatching}" />
             </WrapPanel>
+            <TextBlock Text="Changes are saved as you make them." Style="{StaticResource Caption}" Margin="0,4,0,0" />
             <CheckBox Content="Allow replacing existing files (on conflict: overwrite)" IsChecked="{Binding AllowOverwrite}" Margin="0,8,0,0" />
             <DockPanel Margin="0,4,0,0" Visibility="{Binding ShowsOverwriteNote, Converter={StaticResource VisibleWhenTrue}}">
                 <TextBlock DockPanel.Dock="Left" Text="&#xE7BA;" Style="{StaticResource Glyph}" Foreground="{DynamicResource WarningBrush}"

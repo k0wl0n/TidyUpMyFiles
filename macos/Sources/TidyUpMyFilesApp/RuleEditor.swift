@@ -45,6 +45,7 @@ struct RuleEditor: View {
                 .help("Preview only lists what would happen; Live acts automatically")
                 Toggle("Continue matching after this rule", isOn: $rule.continueMatching)
             }
+            Text("Changes are saved as you make them.").font(.caption).foregroundStyle(.secondary)
             Toggle("Allow replacing existing files (on conflict: overwrite)", isOn: $rule.allowOverwrite)
             if rule.allowOverwrite {
                 Text("Replaced files are moved to the Trash and come back if you undo.")

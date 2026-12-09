@@ -5,6 +5,19 @@ Each release's notes on [GitHub Releases](../../releases) are generated from the
 
 ## [Unreleased]
 
+### Rules
+
+- On a folder's page, tick several ready-made rules (or **Select All**) and add them in one click; they start
+  in preview mode. Rules already in the folder show **Added here**.
+- **Make All Live** turns all of a folder's previewing rules live at once, after asking first. It's in the bar at
+  the bottom of the folder's page, in each rule's editor, and in the right-click menu of the folder and its rules.
+  Turned-off rules stay as they are.
+- Fixed (Windows): opening another rule no longer turns the rule you just made live back to preview. The editor
+  now says changes are saved as you make them.
+- Ready-made rule cards are tidier. On a folder's page they leave out that folder. Paths in your home folder are
+  shortened (`Documents/PDF`), and the "In …" chips, the page title and the Add buttons use folder names. The
+  full text shows on hover.
+
 ### Windows version
 
 - TidyUpMyFiles now runs on Windows 10 and 11 as a tray app with the same screens, rules, Preview, undo,
@@ -20,8 +33,8 @@ Each release's notes on [GitHub Releases](../../releases) are generated from the
 - A drive without a Recycle Bin fails the Trash step instead of deleting anything.
 - Demo mode (`TIDYUP_DEMO_HOME`) only works inside its demo folder: real folders can't be watched or used as
   destinations there.
-- Paths are shown as full Windows paths (`C:\Users\you\Downloads`, `D:\Photos`) everywhere, ready-made rules
-  included, and say Recycle Bin instead of Trash. rules.yaml still stores `~\Downloads` so it stays portable,
+- Paths are shown as full Windows paths (`C:\Users\you\Downloads`, `D:\Photos`) and say Recycle Bin instead
+  of Trash. Ready-made rule cards keep them short (`Documents\PDF`) and show the full path on hover. rules.yaml still stores `~\Downloads` so it stays portable,
   and Mac files with `/` still load unchanged.
 - Watching a folder that is already watched selects it instead of adding it twice; a rules file that lists a
   folder twice shows a warning instead of being merged quietly.

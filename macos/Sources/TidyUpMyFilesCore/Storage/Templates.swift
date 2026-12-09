@@ -159,6 +159,21 @@ public enum Templates {
         return true
     }
 
+    /// The card text on a folder's page: the page already names the folder, so the text leaves it out, with short paths.
+    public static func folderPageDetail(_ template: Template) -> String {
+        let text = template.detail
+            .replacingOccurrences(of: "already in Downloads", with: "already here")
+            .replacingOccurrences(of: " in \(ScreenshotLocation.folderPath) (where your Mac saves them)", with: "")
+            .replacingOccurrences(of: " in Downloads", with: "")
+        return PathTools.withoutHome(text)
+    }
+
+    /// Adds each template's rule to `folderPath` once, in catalog order. Returns how many were added.
+    @discardableResult
+    public static func install(_ templates: [Template], into config: inout RulesConfig, folderPath: String) -> Int {
+        templates.filter { install($0, into: &config, folderPath: folderPath) }.count
+    }
+
     /// Earlier versions of ready-made rules, by template id. A rule still exactly like one of these was never
     /// edited by the person, so it can safely take the current version.
     private static let previousVersions: [String: [(condition: Condition, actions: [Action])]] = [

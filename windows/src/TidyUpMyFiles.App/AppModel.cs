@@ -1767,6 +1767,42 @@ public sealed class AppModel : INotifyPropertyChanged, IDisposable
         Message = added == 0 ? "All recommended rules are already set up." : $"Added {added} recommended rule(s) in preview mode.";
     }
 
+    /// <summary>Adds the ready-made rules to <paramref name="folderPath"/>, each in preview mode, as one change.</summary>
+    public void InstallMany(IReadOnlyList<Template> templates, string folderPath)
+    {
+        var place = PathTools.ForDisplay(PathTools.ExpandTilde(folderPath));
+        var (updated, added) = Templates.InstallMany(templates, config, folderPath);
+        if (added == 0)
+        {
+            Message = $"{place} already has these rules.";
+            return;
+        }
+
+        Config = updated;
+        Message = $"Added {RulesText(added)} to {place} in preview mode. Use Make All Live when the preview looks right.";
+    }
+
+    /// <summary>The question asked before a folder's preview rules turn live.</summary>
+    public static string MakeAllLiveQuestion(int count, string place) =>
+        $"{RulesText(count)} will start moving files in {place}. Make {(count == 1 ? "it" : "them")} live?";
+
+    /// <summary>Turns the folder entry's enabled preview rules live, as one change.</summary>
+    public void MakeFolderLive(Guid folderId)
+    {
+        var index = IndexOfFolder(folder => folder.Id == folderId);
+        if (index < 0 || config.Folders[index] is not { PreviewRuleCount: > 0 } folder)
+        {
+            return;
+        }
+
+        var folders = config.Folders.ToArray();
+        folders[index] = folder.WithPreviewRulesLive();
+        Config = config with { Folders = folders };
+        Message = $"Made {RulesText(folder.PreviewRuleCount)} live in {folder.DisplayPath}. Every step is logged and can be undone.";
+    }
+
+    private static string RulesText(int count) => count == 1 ? "1 rule" : $"{count.ToString(CultureInfo.CurrentCulture)} rules";
+
     /// <summary>Turns the recommended rules from preview into live tidying.</summary>
     public void MakeRecommendedLive()
     {

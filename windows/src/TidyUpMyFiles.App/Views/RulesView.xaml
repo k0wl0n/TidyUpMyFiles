@@ -7,7 +7,12 @@
     <UserControl.Resources>
         <!-- Sidebar rows -->
         <DataTemplate DataType="{x:Type vm:FolderRowModel}">
-            <StackPanel Orientation="Horizontal" Margin="0,6,0,2" ToolTip="{Binding Path}">
+            <StackPanel Orientation="Horizontal" Margin="0,6,0,2" ToolTip="{Binding Path}" Background="Transparent">
+                <StackPanel.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="Make All Live" Command="{Binding MakeAllLiveCommand}" />
+                    </ContextMenu>
+                </StackPanel.ContextMenu>
                 <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" Margin="0,2,8,0" VerticalAlignment="Top" Foreground="{DynamicResource TextSecondaryBrush}" />
                 <StackPanel>
                     <TextBlock Text="{Binding Name}" FontWeight="Bold" TextTrimming="CharacterEllipsis" MaxWidth="190">
@@ -34,6 +39,8 @@
                     <ContextMenu>
                         <MenuItem Header="{Binding ToggleEnabledTitle}" Command="{Binding ToggleEnabledCommand}" />
                         <MenuItem Header="{Binding ToggleModeTitle}" Command="{Binding ToggleModeCommand}" />
+                        <Separator />
+                        <MenuItem Header="{Binding MakeAllLiveTitle}" Command="{Binding MakeAllLiveCommand}" />
                     </ContextMenu>
                 </DockPanel.ContextMenu>
                 <Border DockPanel.Dock="Right" CornerRadius="8" Padding="7,1" VerticalAlignment="Center">
@@ -81,6 +88,21 @@
 
         <!-- Right side: a folder -->
         <DataTemplate DataType="{x:Type vm:FolderDetailModel}">
+            <DockPanel>
+            <!-- Always in view: turn this folder's preview rules live, or tick ready-made rules below and add them together. -->
+            <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource CardStrokeBrush}" BorderThickness="0,1,0,0" Padding="20,10">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="{Binding AddSelectedTitle}" Command="{Binding AddSelectedCommand}"
+                            Style="{DynamicResource AccentButtonStyle}" ToolTip="Add the ticked rules to this folder in preview mode" />
+                    <Button DockPanel.Dock="Right" Content="Deselect All" Command="{Binding DeselectAllCommand}" Margin="0,0,8,0" />
+                    <Button DockPanel.Dock="Right" Content="Select All" Command="{Binding SelectAllCommand}" Margin="0,0,8,0"
+                            ToolTip="Tick every ready-made rule not yet in this folder" />
+                    <Button DockPanel.Dock="Left" Content="{Binding MakeAllLiveTitle}" Command="{Binding MakeAllLiveCommand}" Margin="0,0,16,0"
+                            ToolTip="Turn every preview rule in this folder live (asks first)"
+                            Visibility="{Binding HasPreviewRules, Converter={StaticResource VisibleWhenTrue}}" />
+                    <TextBlock Text="{Binding SelectionText}" VerticalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}" />
+                </DockPanel>
+            </Border>
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                 <StackPanel Margin="20">
                     <DockPanel>
@@ -109,12 +131,14 @@
                         <Button Content="Send These to Preview" Command="{Binding SendToPreviewCommand}" HorizontalAlignment="Left"
                                 Margin="0,8,0,0" ToolTip="Put these in Preview, where you can run them" />
                     </StackPanel>
-                    <TextBlock Text="{Binding ReadyMadeTitle}" Style="{StaticResource Heading}" Margin="0,20,0,4" />
-                    <TextBlock Text="Add any of these to this folder. Rules already here show “Added”; the same rule can also be used in other folders."
+                    <TextBlock Text="{Binding ReadyMadeTitle}" Style="{StaticResource Heading}" Margin="0,20,0,4" TextTrimming="CharacterEllipsis"
+                               ToolTip="{Binding ReadyMadeToolTip}" />
+                    <TextBlock Text="Tick the rules you want, then Add. Rules already here show “Added here”; the same rule can also be used in other folders."
                                Style="{StaticResource Caption}" FontSize="13" Margin="0,0,0,10" />
                     <ItemsControl ItemsSource="{Binding Gallery}" Style="{StaticResource TemplateGrid}" />
                 </StackPanel>
             </ScrollViewer>
+            </DockPanel>
         </DataTemplate>
 
         <!-- Right side: nothing selected, so the introduction and every ready-made rule. -->

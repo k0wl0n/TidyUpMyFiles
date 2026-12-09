@@ -15,6 +15,10 @@ enum RuleSelection: Hashable {
 struct RulesTab: View {
     @EnvironmentObject private var model: AppModel
     @State private var selection: RuleSelection?
+    /// The selected folder's path, to find it again after rules.yaml is reloaded (which gives every folder a new id).
+    @State private var selectedFolderPath: String?
+    /// The folder whose preview rules "Make All Live" (right-click in the sidebar) asks about.
+    @State private var folderToMakeLive: WatchedFolder?
     /// Where the gallery adds ready-made rules; nil means each rule's usual folder.
     @State private var galleryTarget: String?
 
@@ -32,6 +36,37 @@ struct RulesTab: View {
                 .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Theme.cardStroke))
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
+        .onChange(of: selection) { _ in selectedFolderPath = selectedFolder?.path }
+        .alert("Make all live?", isPresented: Binding(get: { folderToMakeLive != nil }, set: { if !$0 { folderToMakeLive = nil } }),
+               presenting: folderToMakeLive) { folder in
+            Button("Make Live") { model.makeFolderLive(folder.id) }
+            Button("Cancel", role: .cancel) {}
+        } message: { folder in
+            Text(AppModel.makeAllLiveQuestion(count: folder.previewRuleCount,
+                                              place: PathTools.abbreviate(PathTools.expandTilde(folder.path))))
+        }
+        .onChange(of: model.config) { _ in keepFolderAfterReload() }
+    }
+
+    /// "Make All Live in Scans", from the folder or any of its rules.
+    private func makeAllLiveItem(_ folder: WatchedFolder) -> some View {
+        Button("Make All Live in \(URL(fileURLWithPath: PathTools.expandTilde(folder.path)).lastPathComponent)") {
+            folderToMakeLive = folder
+        }
+        .disabled(folder.previewRuleCount == 0)
+    }
+
+    /// The folder selected before a reload, now under its new id.
+    private var reloadedFolder: WatchedFolder? {
+        guard let path = selectedFolderPath else { return nil }
+        return model.config.folders.first { $0.path == path }
+    }
+
+    private func keepFolderAfterReload() {
+        if case .folder(let id) = selection, !model.config.folders.contains(where: { $0.id == id }), let same = reloadedFolder {
+            selection = .folder(same.id)
+        }
+        selectedFolderPath = selectedFolder?.path
     }
 
     // MARK: Sidebar
@@ -43,6 +78,7 @@ struct RulesTab: View {
                     Section {
                         ForEach(folder.rules) { rule in
                             RuleRow(rule: rule).tag(RuleSelection.rule(folder: folder.id, rule: rule.id))
+                                .contextMenu { makeAllLiveItem(folder) }
                         }
                     } header: {
                         Label(folder.path, systemImage: folder.enabled ? "folder.fill" : "folder")
@@ -51,6 +87,7 @@ struct RulesTab: View {
                             .contentShape(Rectangle())
                             .onTapGesture { selection = .folder(folder.id) }
                             .accessibilityAddTraits(.isButton)
+                            .contextMenu { makeAllLiveItem(folder) }
                     }
                 }
             }
@@ -138,7 +175,8 @@ struct RulesTab: View {
                 emptyState
             }
         case .folder(let folderID):
-            if let binding = folderBinding(folderID) {
+            // Falls back to the same folder by path, so the page (and its ticks) stays through a reload.
+            if let binding = folderBinding(folderID) ?? reloadedFolder.flatMap({ folderBinding($0.id) }) {
                 FolderDetail(folder: binding)
             } else {
                 emptyState
@@ -306,13 +344,15 @@ struct RuleRow: View {
 }
 
 /// Ready-made rule cards in two columns; `target` nil adds each rule to its usual folder.
+/// With a `selection`, the cards are ticked instead of added one by one (a folder's page).
 struct TemplateGrid: View {
     let target: String?
+    var selection: Binding<Set<String>>?
 
     var body: some View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
             ForEach(Templates.all) { template in
-                TemplateCard(template: template, target: target)
+                TemplateCard(template: template, target: target, selection: selection)
             }
         }
     }
@@ -322,20 +362,42 @@ struct TemplateCard: View {
     @EnvironmentObject private var model: AppModel
     let template: Templates.Template
     let target: String?
+    var selection: Binding<Set<String>>?
 
     private var targetPath: String { target ?? template.folderPath }
     private var targetName: String { PathTools.abbreviate(PathTools.expandTilde(targetPath)) }
+    /// The button names the folder only ("Add to Downloads"); its accessibility label and help have the full path.
+    private var targetShortName: String { URL(fileURLWithPath: PathTools.expandTilde(targetPath)).lastPathComponent }
     private var addedHere: Bool { model.isInstalled(template, folderPath: targetPath) }
+    private var isSelected: Bool { !addedHere && (selection?.wrappedValue.contains(template.id) ?? false) }
+
+    private func toggle() {
+        guard let selection, !addedHere else { return }
+        if selection.wrappedValue.contains(template.id) {
+            selection.wrappedValue.remove(template.id)
+        } else {
+            selection.wrappedValue.insert(template.id)
+        }
+    }
+
+    private var stroke: Color {
+        if addedHere { return Theme.done.opacity(0.45) }
+        return isSelected ? Color.accentColor : Theme.cardStroke
+    }
 
     var body: some View {
         let having = model.folders(having: template)
         VStack(alignment: .leading, spacing: 6) {
             GradientIcon(systemName: TemplateStyle.icon(template.id), gradient: TemplateStyle.gradient(template.id), size: 30)
             Text(template.title).font(.headline)
-            Text(TemplateText.detail(template, in: target)).font(.callout).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            // Short text (the folder page leaves out its own folder); the full one shows on hover.
+            Text(selection == nil ? PathTools.withoutHome(TemplateText.detail(template, in: target)) : Templates.folderPageDetail(template))
+                .font(.callout).foregroundStyle(.secondary)
+                .lineLimit(2)
+                .help(TemplateText.detail(template, in: target))
             if !having.isEmpty {
                 FolderChips(paths: having.map(\.path))
+                    .help(having.map(\.path).joined(separator: ", "))
             }
             Spacer(minLength: 0)
             HStack(spacing: 8) {
@@ -346,8 +408,8 @@ struct TemplateCard: View {
                         .lineLimit(1)
                         .padding(.vertical, 8)
                         .accessibilityLabel("\(template.title) already added to \(targetName)")
-                } else {
-                    Button("Add to \(targetName)") { model.install(template, folderPath: targetPath) }
+                } else if selection == nil {
+                    Button("Add to \(targetShortName)") { model.install(template, folderPath: targetPath) }
                         .buttonStyle(GradientButtonStyle())
                         .lineLimit(1)
                         .help("Add this rule to \(targetName) in preview mode")
@@ -366,7 +428,23 @@ struct TemplateCard: View {
         .padding(14)
         .frame(maxWidth: .infinity, minHeight: 150, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.cardFill))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(addedHere ? Theme.done.opacity(0.45) : Theme.cardStroke))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(stroke))
+        .opacity(selection != nil && addedHere ? 0.6 : 1)
+        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        // Clicking the card ticks it; the "More" menu takes its own clicks.
+        .onTapGesture { toggle() }
+        // Added after the tap gesture, so a click on the box is handled once, by the box. It is also the
+        // keyboard and VoiceOver way to tick a card.
+        .overlay(alignment: .topTrailing) {
+            if selection != nil {
+                Toggle(template.title, isOn: Binding(get: { addedHere || isSelected }, set: { _ in toggle() }))
+                    .toggleStyle(.checkbox)
+                    .labelsHidden()
+                    .disabled(addedHere)
+                    .padding(12)
+                    .help(addedHere ? "Already in this folder" : "Tick to add this rule with the others")
+            }
+        }
     }
 }
 
@@ -398,7 +476,9 @@ struct FolderChips: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.done)
-            Text("In " + (paths.prefix(3).joined(separator: " · ") + (paths.count > 3 ? " +\(paths.count - 3)" : "")))
+            // Folder names only ("In Downloads · Documents"); the accessibility label has the full paths.
+            let names = paths.map { URL(fileURLWithPath: PathTools.expandTilde($0)).lastPathComponent }
+            Text("In " + (names.prefix(3).joined(separator: " · ") + (names.count > 3 ? " +\(names.count - 3)" : "")))
                 .lineLimit(1)
                 .truncationMode(.middle)
         }
@@ -427,6 +507,21 @@ struct FolderDetail: View {
     @Binding var folder: WatchedFolder
     @State private var simulated: [PreviewItem] = []
     @State private var simulating = false
+    @State private var selection: Set<String> = []
+    @State private var confirmMakeLive = false
+
+    /// Ticked rules not yet in this folder, in catalog order.
+    private var chosen: [Templates.Template] {
+        Templates.all.filter { selection.contains($0.id) && !model.isInstalled($0, folderPath: folder.path) }
+    }
+
+    private var addTitle: String {
+        switch chosen.count {
+        case 0: return "Add Rules"
+        case 1: return "Add 1 Rule"
+        case let count: return "Add \(count) Rules"
+        }
+    }
 
     var body: some View {
         ScrollView {
@@ -467,13 +562,55 @@ struct FolderDetail: View {
                 }
                 Button("Send These to Preview") { model.previews += simulated.filter { new in !model.previews.contains { $0.id == new.id } } }
             }
-            Text("Ready-made rules for \(folder.path)").font(.headline).padding(.top, 10)
-            Text("Add any of these to this folder. Rules already here show “Added”; the same rule can also be used in other folders.")
+            Text("Ready-made rules for \(URL(fileURLWithPath: PathTools.expandTilde(folder.path)).lastPathComponent)")
+                .font(.headline).padding(.top, 10)
+                .lineLimit(1)
+                .help(folder.path)
+            Text("Tick the rules you want, then Add. Rules already here show “Added here”; the same rule can also be used in other folders.")
                 .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            TemplateGrid(target: folder.path)
+            TemplateGrid(target: folder.path, selection: $selection)
         }
         .padding(20)
         }
+        .safeAreaInset(edge: .bottom) { selectionBar }
+        // Another folder forgets the ticks; the same folder after a reload (new id, same path) keeps them.
+        .onChange(of: folder.path) { _ in selection = [] }
+        .alert("Make all live?", isPresented: $confirmMakeLive) {
+            Button("Make Live") { model.makeFolderLive(folder.id) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(AppModel.makeAllLiveQuestion(count: folder.previewRuleCount,
+                                              place: PathTools.abbreviate(PathTools.expandTilde(folder.path))))
+        }
+    }
+
+    /// Always in view: turn this folder's preview rules live, or tick ready-made rules above and add them together.
+    private var selectionBar: some View {
+        HStack(spacing: 8) {
+            if folder.previewRuleCount > 0 {
+                Button("Make All Live (\(folder.previewRuleCount) in preview)") { confirmMakeLive = true }
+                    .help("Turn every preview rule in this folder live (asks first)")
+                    .padding(.trailing, 8)
+            }
+            Text("\(chosen.count) selected")
+            Spacer()
+            Button("Select All") {
+                selection = Set(Templates.all.filter { !model.isInstalled($0, folderPath: folder.path) }.map(\.id))
+            }
+            .help("Tick every ready-made rule not yet in this folder")
+            Button("Deselect All") { selection = [] }
+            Button(addTitle) {
+                let templates = chosen
+                selection = []
+                model.install(templates, folderPath: folder.path)
+            }
+            .buttonStyle(GradientButtonStyle())
+            .disabled(chosen.isEmpty)
+            .help("Add the ticked rules to this folder in preview mode")
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 10)
+        .background(.bar)
     }
 }

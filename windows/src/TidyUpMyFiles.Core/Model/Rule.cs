@@ -156,6 +156,15 @@ public sealed record WatchedFolder(
 
     public override int GetHashCode() => HashCode.Combine(Path, Enabled, IncludeSubfolders, Exclude, Rules);
 
+    /// <summary>Rules that are on but only preview; turned-off rules are not counted.</summary>
+    public int PreviewRuleCount => Rules.Count(rule => rule.Enabled && rule.Mode == RuleMode.Preview);
+
+    /// <summary>The folder with every rule counted by <see cref="PreviewRuleCount"/> turned live.</summary>
+    public WatchedFolder WithPreviewRulesLive() => this with
+    {
+        Rules = [.. Rules.Select(rule => rule.Enabled && rule.Mode == RuleMode.Preview ? rule with { Mode = RuleMode.Live } : rule)],
+    };
+
     /// <summary>Matches the file name against <see cref="Exclude"/>, ignoring case. Accepts <c>/</c> and <c>\</c> separators.</summary>
     public bool IsExcluded(string path)
     {

@@ -360,3 +360,81 @@ public sealed class RecommendedRoutingTests : SandboxTest
         });
     }
 }
+
+public sealed class BatchTemplateTests
+{
+    private const string Folder = @"~\Scans";
+
+    private static Template Find(string id) => Templates.All.First(template => template.Id == id);
+
+    [Fact]
+    public void InstallMany_AddsEachOnceInCatalogOrder()
+    {
+        var config = Templates.Install(Find("pdf"), new RulesConfig(Folders: [new WatchedFolder(Folder)]), Folder).Config;
+
+        var (updated, added) = Templates.InstallMany([Find("documents"), Find("pdf"), Find("images")], config, Folder);
+
+        Assert.Equal(2, added);
+        var expected = Templates.All.Select(template => template.Id).Where(id => id is "images" or "pdf" or "documents");
+        Assert.Equal(expected, updated.Folders.Single().Rules.Select(rule => rule.TemplateId));
+    }
+
+    [Fact]
+    public void InstallMany_NothingNew_ReturnsZeroAndSameConfig()
+    {
+        var first = Templates.InstallMany([Find("images"), Find("pdf")], new RulesConfig(Folders: [new WatchedFolder(Folder)]), Folder).Config;
+
+        var (again, added) = Templates.InstallMany([Find("images"), Find("pdf")], first, Folder);
+
+        Assert.Equal(0, added);
+        Assert.Equal(first, again);
+    }
+
+    [Fact]
+    public void WithPreviewRulesLive_ChangesOnlyEnabledPreviewRules()
+    {
+        var condition = new Condition.FileExtension(["pdf"]);
+        var previewOn = new Rule("On", condition, [new RuleAction.Trash()]);
+        var previewOff = new Rule("Off", condition, [new RuleAction.Trash()], Enabled: false);
+        var live = new Rule("Live", condition, [new RuleAction.Trash()], Mode: RuleMode.Live);
+        var folder = new WatchedFolder(Folder, Rules: [previewOn, previewOff, live]);
+
+        Assert.Equal(1, folder.PreviewRuleCount);
+        var updated = folder.WithPreviewRulesLive();
+
+        Assert.Equal(folder.Id, updated.Id);
+        Assert.Equal([previewOn with { Mode = RuleMode.Live }, previewOff, live], updated.Rules);
+        Assert.Equal(0, updated.PreviewRuleCount);
+    }
+}
+
+[Collection("Environment")]
+public sealed class CardTextTests : IDisposable
+{
+    private readonly PinnedScreenshotFolder pin = new();
+
+    public void Dispose() => pin.Dispose();
+
+    private static Template Find(string id) => Templates.All.First(template => template.Id == id);
+
+    private static string Home(string relative) => Path.Combine(PathTools.HomeDirectory, relative);
+
+    [Fact]
+    public void WithoutHome_ShortensOnlyPathsInsideTheHomeFolder()
+    {
+        Assert.Equal(@"PDFs → Documents\PDF", PathTools.WithoutHome($@"PDFs → {Home(@"Documents\PDF")}"));
+        Assert.Equal(@"Photos → D:\Photos", PathTools.WithoutHome(@"Photos → D:\Photos"));
+        Assert.Equal($@"{PathTools.HomeDirectory}Other\x", PathTools.WithoutHome($@"{PathTools.HomeDirectory}Other\x"));
+    }
+
+    [Fact]
+    public void FolderPageDetail_LeavesOutTheFolderTheRuleIsIn()
+    {
+        Assert.Equal(@"PDFs → Documents\PDF", Templates.FolderPageDetail(Find("pdf")));
+        Assert.Equal("Exact copies of a file already here → Recycle Bin (the earliest copy stays)", Templates.FolderPageDetail(Find("duplicates")));
+        Assert.Equal(@"Screenshots → Pictures\Screenshots\year-month", Templates.FolderPageDetail(Find("screenshots")));
+        Assert.Equal(".dmg, .pkg, .exe, .msi and .msix older than 7 days → Recycle Bin", Templates.FolderPageDetail(Find("old-installers")));
+        Assert.Equal(@"Word & text files → Documents\Docs", Templates.FolderPageDetail(Find("documents")));
+        Assert.Equal(@"Files nothing above recognises, older than 30 days → Archive\Downloads\year-month", Templates.FolderPageDetail(Find("old-downloads")));
+    }
+}

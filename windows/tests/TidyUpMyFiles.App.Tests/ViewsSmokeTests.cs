@@ -68,10 +68,40 @@ public sealed class ViewsSmokeTests : IDisposable
             Assert.NotEmpty(Descendants<ActionEditor>(window));
             Assert.Contains(Descendants<TextBlock>(window), text => text.Text == "Shortcuts are a Mac feature; this step is skipped on Windows");
             Assert.Contains(Descendants<TextBlock>(window), text => text.Text == "Only TidyUpMyFiles sees this colour.");
+            Assert.Contains(Descendants<TextBlock>(window), text => text.Text == "Changes are saved as you make them.");
+            Assert.Contains(Descendants<TextBlock>(window), text => text.Text == "2 rules in Inbox are in preview");
+            Assert.Contains(Descendants<Button>(window), button => button.Content as string == "Make All Live");
+            var ruleRow = Descendants<ListBoxItem>(window).First(item => item.DataContext is RuleRowModel);
+            var ruleMenu = RulesView.OpenRowMenu(ruleRow);
+            Assert.Contains(ruleMenu!.Items.OfType<MenuItem>(), item => item.Header as string == "Make All Live in Inbox");
+            ruleMenu.IsOpen = false;
 
             window.StageScene("rules-folder");
             window.UpdateLayout();
             Assert.Contains(Descendants<TextBlock>(window), text => text.Text == "Include items in subfolders" || text.Text.StartsWith("Ready-made rules for", StringComparison.Ordinal));
+            var buttons = Descendants<Button>(window).Select(button => button.Content as string).ToList();
+            Assert.Contains("Select All", buttons);
+            Assert.Contains("Deselect All", buttons);
+            Assert.Contains("Make All Live (2 in preview)", buttons);
+            // In the bar that is always in view, beside Add, not at the top of the scrolling page.
+            Assert.Same(
+                VisualTreeHelper.GetParent(Descendants<Button>(window).Single(button => button.Content as string == "Make All Live (2 in preview)")),
+                VisualTreeHelper.GetParent(Descendants<Button>(window).Single(button => button.Content as string == "Add Rules")));
+            Assert.False(Descendants<Button>(window).Single(button => button.Content as string == "Add Rules").IsEnabled);
+            var cards = Descendants<CheckBox>(window).Where(box => box.DataContext is SelectableTemplateModel).ToList();
+            Assert.Equal(Templates.All.Count, cards.Count);
+            Assert.Equal("Tick to add this rule with the others", cards[0].ToolTip);
+            Assert.True(ToolTipService.GetShowOnDisabled(cards[0]), "added (disabled) cards still explain themselves");
+
+            var folderRow = Descendants<ListBoxItem>(window).First(item => item.DataContext is FolderRowModel);
+            var rowMenu = RulesView.OpenRowMenu(folderRow);
+            Assert.NotNull(rowMenu);
+            Assert.Contains(rowMenu!.Items.OfType<MenuItem>(), item => item.Header as string == "Make All Live");
+            rowMenu.IsOpen = false;
+
+            var question = RulesView.MakeAllLiveDialog("2 rules will start moving files in D:\\Scans. Make them live?");
+            Assert.Equal(["Make Live", "Cancel"], question.Buttons.Select(button => button.Text));
+            Assert.Equal("Make all live?", question.Heading);
 
             model.Section = AppSection.Overview;
             window.UpdateLayout();
@@ -89,10 +119,33 @@ public sealed class ViewsSmokeTests : IDisposable
             window.UpdateLayout();
             Assert.Contains(Descendants<CheckBox>(window), box => !box.IsEnabled && (string?)box.Content == "Allow “Run a Shortcut” steps");
 
+            CheckLiveStaysLiveAfterOpeningAnotherRule(window, model);
+
             window.Close();
             PresentationTraceSources.DataBindingSource.Listeners.Remove(bindingErrors);
             Assert.Empty(bindingErrors.Errors);
         });
+    }
+
+    /// <summary>Opening another rule must not turn the one before back to preview (a shared radio group once did).</summary>
+    private static void CheckLiveStaysLiveAfterOpeningAnotherRule(MainWindow window, AppModel model)
+    {
+        model.Section = AppSection.Rules;
+        window.UpdateLayout();
+        var rules = Descendants<RulesView>(window).Single().Model;
+        var folder = model.Config.Folders[0];
+
+        rules.SelectRule(folder.Id, folder.Rules[0].Id);
+        window.UpdateLayout();
+        Descendants<RadioButton>(window).Single(radio => radio.Content as string == "Live").IsChecked = true;
+        window.UpdateLayout();
+        Assert.Equal(RuleMode.Live, model.Config.Folders[0].Rules[0].Mode);
+
+        rules.SelectRule(folder.Id, folder.Rules[1].Id);
+        window.UpdateLayout();
+
+        Assert.Equal(RuleMode.Live, model.Config.Folders[0].Rules[0].Mode);
+        Assert.Equal(RuleMode.Preview, model.Config.Folders[0].Rules[1].Mode);
     }
 
     /// <summary>Sample files for the Preview and Activity screens, in their own folder so they don't mix with the editor test.</summary>

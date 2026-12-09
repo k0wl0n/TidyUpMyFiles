@@ -454,6 +454,256 @@ public sealed class AppModelTests : IDisposable
         Assert.Equal(RuleMode.Preview, new RulesStore(RulesFile).Load().Folders[0].Rules[0].Mode);
     }
 
+    private (AppModel Model, RulesListModel Rules) OpenInbox(Func<string, bool>? confirm = null)
+    {
+        var model = NewModel();
+        var rules = OnUi(() => new RulesListModel(model) { ConfirmMakeAllLive = confirm });
+        OnUi(() => rules.SelectFolder(model.Config.Folders[0].Id));
+        return (model, rules);
+    }
+
+    private static SelectableTemplateModel Card(RulesListModel rules, string id) =>
+        rules.FolderDetail!.Gallery.Single(card => card.Template.Id == id);
+
+    private static Rule PreviewRule(string name, bool enabled = true) =>
+        new(name, new Condition.FileExtension(["pdf"]), [new RuleAction.Trash()], Enabled: enabled);
+
+    [Fact]
+    public void AddSelected_AddsTickedRulesInPreviewAndClearsTicks()
+    {
+        var (model, rules) = OpenInbox();
+
+        OnUi(() =>
+        {
+            Card(rules, "pdf").IsSelected = true;
+            Card(rules, "images").IsSelected = true;
+        });
+        Assert.Equal("Add 2 Rules", OnUi(() => rules.FolderDetail!.AddSelectedTitle));
+        OnUi(() => rules.FolderDetail!.AddSelectedCommand.Execute(null));
+
+        var added = OnUi(() => model.Config.Folders.Single().Rules);
+        Assert.Equal(Templates.All.Select(template => template.Id).Where(id => id is "pdf" or "images"), added.Select(rule => rule.TemplateId));
+        Assert.All(added, rule => Assert.Equal(RuleMode.Preview, rule.Mode));
+        Assert.Equal(0, OnUi(() => rules.FolderDetail!.SelectedCount));
+        Assert.Equal($"Added 2 rules to {PathTools.ForDisplay(Inbox)} in preview mode. Use Make All Live when the preview looks right.",
+            OnUi(() => model.Message));
+    }
+
+    [Fact]
+    public void SelectAll_SkipsRulesAlreadyHere()
+    {
+        var (model, rules) = OpenInbox();
+        OnUi(() => model.Install(Templates.All.First(template => template.Id == "pdf"), Inbox));
+
+        OnUi(() => rules.FolderDetail!.SelectAllCommand.Execute(null));
+
+        Assert.Equal(Templates.All.Count - 1, OnUi(() => rules.FolderDetail!.SelectedCount));
+        Assert.False(OnUi(() => Card(rules, "pdf").IsSelected));
+        OnUi(() => Card(rules, "pdf").IsSelected = true);
+        Assert.False(OnUi(() => Card(rules, "pdf").IsSelected));
+        OnUi(() => rules.FolderDetail!.DeselectAllCommand.Execute(null));
+        Assert.Equal(0, OnUi(() => rules.FolderDetail!.SelectedCount));
+        Assert.False(OnUi(() => rules.FolderDetail!.AddSelectedCommand.CanExecute(null)));
+    }
+
+    [Fact]
+    public void Ticks_SurviveARulesReload()
+    {
+        var (_, rules) = OpenInbox();
+        OnUi(() => Card(rules, "images").IsSelected = true);
+
+        new RulesStore(RulesFile).Save(new RulesConfig(Folders: [new WatchedFolder(Inbox, Rules: [NamedRule("From the command line")])]));
+
+        Assert.True(WaitUntil(() => rules.FolderDetail?.Saved.Rules.Count == 1), "the outside change is loaded");
+        Assert.True(OnUi(() => Card(rules, "images").IsSelected));
+        Assert.Equal(1, OnUi(() => rules.FolderDetail!.SelectedCount));
+    }
+
+    [Fact]
+    public void FolderPage_KeepsSavingAfterAReloadThatChangedAnotherFolder()
+    {
+        var other = Path.Combine(Root, "Other");
+        Directory.CreateDirectory(other);
+        var (model, rules) = OpenInbox();
+        OnUi(() => Card(rules, "images").IsSelected = true);
+
+        new RulesStore(RulesFile).Save(new RulesConfig(Folders: [new WatchedFolder(Inbox), new WatchedFolder(other)]));
+        Assert.True(WaitUntil(() => model.Config.Folders.Count == 2), "the outside change is loaded");
+        OnUi(() => rules.FolderDetail!.Enabled = false);
+
+        Assert.False(OnUi(() => model.Config.Folders[0].Enabled));
+        Assert.True(OnUi(() => Card(rules, "images").IsSelected));
+    }
+
+    [Fact]
+    public void AddSelected_TurnsOffWhenAReloadAddsTheTickedRule()
+    {
+        var (model, rules) = OpenInbox();
+        OnUi(() => Card(rules, "pdf").IsSelected = true);
+        var buttonAsked = 0;
+        OnUi(() => rules.FolderDetail!.AddSelectedCommand.CanExecuteChanged += (_, _) => buttonAsked++);
+        var withPdf = Templates.Install(Templates.All.First(template => template.Id == "pdf"), new RulesConfig(Folders: [new WatchedFolder(Inbox)]), Inbox).Config;
+
+        new RulesStore(RulesFile).Save(withPdf);
+
+        Assert.True(WaitUntil(() => model.Config.Folders[0].Rules.Count == 1), "the outside change is loaded");
+        Assert.Equal(0, OnUi(() => rules.FolderDetail!.SelectedCount));
+        Assert.False(OnUi(() => rules.FolderDetail!.AddSelectedCommand.CanExecute(null)));
+        Assert.True(OnUi(() => buttonAsked) > 0, "the Add button is told to check again");
+    }
+
+    [Fact]
+    public void AddedCard_ShowsAsTickedButNotSelected()
+    {
+        var (model, rules) = OpenInbox();
+        OnUi(() => model.Install(Templates.All.First(template => template.Id == "pdf"), Inbox));
+
+        Assert.True(OnUi(() => Card(rules, "pdf").IsChecked));
+        Assert.False(OnUi(() => Card(rules, "pdf").IsSelected));
+        OnUi(() => Card(rules, "pdf").IsChecked = false);
+        Assert.True(OnUi(() => Card(rules, "pdf").IsChecked));
+        OnUi(() => Card(rules, "images").IsChecked = true);
+        Assert.True(OnUi(() => Card(rules, "images").IsSelected));
+    }
+
+    [Fact]
+    public void FolderPage_ShowsShortTextsWithTheFullOnesOnHover()
+    {
+        var (model, rules) = OpenInbox();
+        OnUi(() => model.Install(Templates.All.First(template => template.Id == "pdf"), Inbox));
+
+        Assert.Equal("Ready-made rules for Inbox", OnUi(() => rules.FolderDetail!.ReadyMadeTitle));
+        Assert.Equal(PathTools.ForDisplay(Inbox), OnUi(() => rules.FolderDetail!.ReadyMadeToolTip));
+        Assert.Equal(Templates.FolderPageDetail(Templates.All.First(template => template.Id == "images")), OnUi(() => Card(rules, "images").Detail));
+        Assert.StartsWith($"Images in {PathTools.ForDisplay(Inbox)} → ", OnUi(() => Card(rules, "images").FullDetail), StringComparison.Ordinal);
+        Assert.Equal("In Inbox", OnUi(() => Card(rules, "pdf").Card.UsedInText));
+    }
+
+    [Fact]
+    public void StartPageCard_NamesTheFolderShortlyOnItsButton()
+    {
+        var model = NewModel();
+        var card = OnUi(() => new TemplateCardModel(model, Templates.All.First(template => template.Id == "images"), target: null));
+
+        Assert.Equal("Add to Downloads", card.AddTitle);
+        Assert.Equal($"Add Images to {PathTools.ForDisplay(@"~\Downloads")}", card.AddName);
+    }
+
+    [Fact]
+    public void RuleEditor_OffersMakeAllLiveForItsFolder()
+    {
+        string? asked = null;
+        var (model, rules) = OpenInbox(question =>
+        {
+            asked = question;
+            return true;
+        });
+        OnUi(() => model.ReplaceConfig(new RulesConfig(Folders: [model.Config.Folders[0] with { Rules = [PreviewRule("A"), PreviewRule("B")] }])));
+        OnUi(() => rules.SelectRule(model.Config.Folders[0].Id, model.Config.Folders[0].Rules[0].Id));
+
+        Assert.True(OnUi(() => rules.Editor!.HasFolderPreviewRules));
+        Assert.Equal("2 rules in Inbox are in preview", OnUi(() => rules.Editor!.FolderPreviewText));
+        OnUi(() => rules.Editor!.MakeAllLiveCommand.Execute(null));
+
+        Assert.Equal($"2 rules will start moving files in {PathTools.ForDisplay(Inbox)}. Make them live?", asked);
+        Assert.All(OnUi(() => model.Config.Folders[0].Rules), rule => Assert.Equal(RuleMode.Live, rule.Mode));
+        Assert.False(OnUi(() => rules.Editor!.HasFolderPreviewRules));
+    }
+
+    [Fact]
+    public void RuleEditor_PreviewCountFollowsChangesToOtherRules()
+    {
+        var (model, rules) = OpenInbox(_ => true);
+        OnUi(() => model.ReplaceConfig(new RulesConfig(Folders: [model.Config.Folders[0] with { Rules = [PreviewRule("A"), PreviewRule("B")] }])));
+        var folderId = OnUi(() => model.Config.Folders[0].Id);
+        OnUi(() => rules.SelectRule(folderId, model.Config.Folders[0].Rules[0].Id));
+        var editor = OnUi(() => rules.Editor!);
+        var told = 0;
+        editor.PropertyChanged += (_, e) => told += e.PropertyName == nameof(RuleEditorModel.FolderPreviewText) ? 1 : 0;
+
+        OnUi(() => rules.UpdateRule(folderId, model.Config.Folders[0].Rules[1] with { Mode = RuleMode.Live }));
+
+        Assert.Same(editor, OnUi(() => rules.Editor));
+        Assert.Equal("1 rule in Inbox is in preview", OnUi(() => editor.FolderPreviewText));
+        Assert.True(told > 0, "the editor tells its view the count changed");
+    }
+
+    [Fact]
+    public void RuleRowMenu_OffersMakeAllLiveForItsFolder()
+    {
+        var (model, rules) = OpenInbox(_ => true);
+        OnUi(() => model.ReplaceConfig(new RulesConfig(Folders: [model.Config.Folders[0] with { Rules = [PreviewRule("A"), PreviewRule("B")] }])));
+        var row = OnUi(() => rules.Rows.OfType<RuleRowModel>().Last());
+
+        Assert.Equal("Make All Live in Inbox", row.MakeAllLiveTitle);
+        OnUi(() => row.MakeAllLiveCommand.Execute(null));
+
+        Assert.All(OnUi(() => model.Config.Folders[0].Rules), rule => Assert.Equal(RuleMode.Live, rule.Mode));
+        Assert.False(OnUi(() => rules.Rows.OfType<RuleRowModel>().Last().MakeAllLiveCommand.CanExecute(null)));
+    }
+
+    [Fact]
+    public void MakeAllLive_AsksFirst_DecliningChangesNothing()
+    {
+        string? asked = null;
+        var (model, rules) = OpenInbox(question =>
+        {
+            asked = question;
+            return false;
+        });
+        OnUi(() => model.ReplaceConfig(new RulesConfig(Folders:
+            [model.Config.Folders[0] with { Rules = [PreviewRule("A"), PreviewRule("B"), PreviewRule("Off", enabled: false)] }])));
+        var before = OnUi(() => model.Config);
+
+        Assert.Equal("Make All Live (2 in preview)", OnUi(() => rules.FolderDetail!.MakeAllLiveTitle));
+        OnUi(() => rules.FolderDetail!.MakeAllLiveCommand.Execute(null));
+
+        Assert.Equal($"2 rules will start moving files in {PathTools.ForDisplay(Inbox)}. Make them live?", asked);
+        Assert.Equal(before, OnUi(() => model.Config));
+    }
+
+    [Fact]
+    public void MakeAllLive_TouchesOnlyThisFolder()
+    {
+        var other = Path.Combine(Root, "Other");
+        Directory.CreateDirectory(other);
+        var (model, rules) = OpenInbox(_ => true);
+        OnUi(() => model.ReplaceConfig(new RulesConfig(Folders:
+        [
+            model.Config.Folders[0] with { Rules = [PreviewRule("A"), PreviewRule("B"), PreviewRule("Off", enabled: false)] },
+            new WatchedFolder(other, Rules: [PreviewRule("Elsewhere")]),
+        ])));
+
+        OnUi(() => rules.FolderDetail!.MakeAllLiveCommand.Execute(null));
+
+        var folders = OnUi(() => model.Config.Folders);
+        Assert.Equal([RuleMode.Live, RuleMode.Live, RuleMode.Preview], folders[0].Rules.Select(rule => rule.Mode));
+        Assert.False(folders[0].Rules[2].Enabled);
+        Assert.Equal(RuleMode.Preview, folders[1].Rules.Single().Mode);
+        Assert.False(OnUi(() => rules.FolderDetail!.HasPreviewRules));
+        Assert.Equal($"Made 2 rules live in {PathTools.ForDisplay(Inbox)}. Every step is logged and can be undone.", OnUi(() => model.Message));
+    }
+
+    [Fact]
+    public void FolderRowMakeAllLive_AsksTheSameQuestionForThatFolder()
+    {
+        string? asked = null;
+        var (model, rules) = OpenInbox(question =>
+        {
+            asked = question;
+            return true;
+        });
+        OnUi(() => model.ReplaceConfig(new RulesConfig(Folders: [model.Config.Folders[0] with { Rules = [PreviewRule("A")] }])));
+        var row = OnUi(() => rules.Rows.OfType<FolderRowModel>().Single());
+
+        Assert.True(OnUi(() => row.MakeAllLiveCommand.CanExecute(null)));
+        OnUi(() => row.MakeAllLiveCommand.Execute(null));
+
+        Assert.Equal($"1 rule will start moving files in {PathTools.ForDisplay(Inbox)}. Make it live?", asked);
+        Assert.Equal(RuleMode.Live, OnUi(() => model.Config.Folders[0].Rules[0].Mode));
+        Assert.False(OnUi(() => rules.Rows.OfType<FolderRowModel>().Single().MakeAllLiveCommand.CanExecute(null)));
+    }
+
     [Fact]
     public void EditRule_SavesToRulesYaml()
     {

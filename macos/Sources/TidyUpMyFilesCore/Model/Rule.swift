@@ -130,6 +130,20 @@ public struct WatchedFolder: Identifiable, Equatable, Sendable {
     }
 
     public var url: URL { URL(fileURLWithPath: PathTools.expandTilde(path)).standardizedFileURL }
+
+    /// Rules that are on but only preview; turned-off rules are not counted.
+    public var previewRuleCount: Int { rules.filter { $0.enabled && $0.mode == .preview }.count }
+
+    /// Turns every rule counted by `previewRuleCount` live. Returns how many changed.
+    @discardableResult
+    public mutating func makePreviewRulesLive() -> Int {
+        var changed = 0
+        for index in rules.indices where rules[index].enabled && rules[index].mode == .preview {
+            rules[index].mode = .live
+            changed += 1
+        }
+        return changed
+    }
 }
 
 public struct RulesConfig: Equatable, Sendable {

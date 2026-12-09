@@ -26,7 +26,9 @@ The pictures come from a demo setup with sample files, so they show made-up name
 
 ## The same rule in many folders
 
-- Select a folder to see every ready-made rule for it: **Add to ~/Desktop**, or **Added here**.
+- Select a folder to see every ready-made rule for it. Tick the ones you want (or **Select All**), then
+  **Add N Rules** in the bar at the bottom adds them all at once, in preview mode. Rules already in the
+  folder show **Added here** and can't be ticked.
 - A green chip shows where a rule is already used, e.g. “In ~/Downloads”.
 - **More** adds it to any other folder, even one you don't watch yet.
 
@@ -43,8 +45,12 @@ The pictures come from a demo setup with sample files, so they show made-up name
 ## Turn a rule on: Preview → Live
 
 - New rules start in **Preview only**: they list what they would do and wait for you in Preview.
-- When the preview looks right, open the rule and set **Mode** to **Live**. From then on it tidies new files by itself, and **Run Now** on the folder handles what's already there.
+- When the preview looks right, open the rule and set **Mode** to **Live** (changes save as you make them; there is no Apply button). From then on it tidies new files by itself, and **Run Now** on the folder handles what's already there.
 - Ready-made rules: on the Overview, **Turn Them On** switches every one that is still previewing to Live in one go.
+- One folder: in the bar at the bottom of the folder's page, **Make All Live (N in preview)** switches every rule of that folder that is
+  still previewing to Live, after asking first. The same button is in each rule's editor ("14 rules in Scans are
+  in preview · Make All Live"), and right-clicking the folder or any of its rules offers **Make All Live in …**.
+  Rules that are turned off are left alone.
 - Live really moves files — each step shows in Activity, and **Undo** puts it back. Set Mode back to Preview only (or the switch to Off) to stop a rule.
 
 ![Turn a rule on: Preview → Live](../.github/assets/03b-rule-live.jpg)

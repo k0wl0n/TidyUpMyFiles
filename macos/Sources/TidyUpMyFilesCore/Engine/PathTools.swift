@@ -10,6 +10,13 @@ public enum PathTools {
 
     public static var isDemoHome: Bool { homeDirectory != NSHomeDirectory() }
 
+    /// Short text for cards: every path inside the home folder (`~/…` or written out) loses that prefix
+    /// (`Documents/PDF`); other paths stay whole.
+    public static func withoutHome(_ text: String) -> String {
+        let home = homeDirectory.hasSuffix("/") ? homeDirectory : homeDirectory + "/"
+        return text.replacingOccurrences(of: home, with: "").replacingOccurrences(of: "~/", with: "")
+    }
+
     public static func expandTilde(_ path: String) -> String {
         if path == "~" { return homeDirectory }
         if path.hasPrefix("~/") { return homeDirectory + path.dropFirst(1) }

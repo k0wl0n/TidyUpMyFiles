@@ -104,7 +104,10 @@ public sealed class TemplateCardModel
 
     public string Title => Template.Title;
 
-    public string Detail => TemplateStyle.Detail(Template, Target);
+    /// <summary>The description with short paths (<c>Documents\PDF</c>); <see cref="FullDetail"/> has them whole.</summary>
+    public string Detail => PathTools.WithoutHome(FullDetail);
+
+    public string FullDetail => TemplateStyle.Detail(Template, Target);
 
     public string Glyph => TemplateStyle.Glyph(Template.Id);
 
@@ -116,7 +119,8 @@ public sealed class TemplateCardModel
 
     public string AddedName => $"{Template.Title} already added to {TargetName}";
 
-    public string AddTitle => $"Add to {TargetName}";
+    /// <summary>The button names the folder only ("Add to Downloads"); its accessible name and tooltip have the full path.</summary>
+    public string AddTitle => $"Add to {(FolderPaths.LastName(TargetName) is { Length: > 0 } name ? name : TargetName)}";
 
     public string AddName => $"Add {Template.Title} to {TargetName}";
 
@@ -124,12 +128,12 @@ public sealed class TemplateCardModel
 
     public string MoreTitle => AddedHere ? "Other folder" : "More";
 
-    /// <summary>"In ~\Downloads · ~\Documents": where this rule is already used.</summary>
+    /// <summary>"In Downloads · Documents" (folder names; <see cref="UsedInName"/> has the full paths): where this rule is already used.</summary>
     public string? UsedInText
     {
         get
         {
-            var paths = model.FoldersHaving(Template).Select(folder => folder.DisplayPath).ToList();
+            var paths = model.FoldersHaving(Template).Select(folder => FolderPaths.LastName(folder.DisplayPath) is { Length: > 0 } name ? name : folder.DisplayPath).ToList();
             if (paths.Count == 0)
             {
                 return null;
@@ -147,4 +151,78 @@ public sealed class TemplateCardModel
     public MenuSource MoreMenu { get; }
 
     public void Add() => model.Install(Template, TargetPath);
+}
+
+/// <summary>A ready-made rule card on a folder's page that can be ticked; the ticks belong to the page.</summary>
+public sealed class SelectableTemplateModel : ObservableObject
+{
+    private readonly ISet<string> ticked;
+    private readonly Action changed;
+
+    public SelectableTemplateModel(AppModel model, Template template, string folderPath, ISet<string> ticked, Action changed)
+    {
+        ArgumentNullException.ThrowIfNull(ticked);
+        Card = new TemplateCardModel(model, template, folderPath);
+        this.ticked = ticked;
+        this.changed = changed;
+    }
+
+    /// <summary>Title, description, icon and the "More" menu, as on every ready-made card.</summary>
+    public TemplateCardModel Card { get; }
+
+    public Template Template => Card.Template;
+
+    public bool AddedHere => Card.AddedHere;
+
+    /// <summary>The page already names the folder, so the description leaves it out.</summary>
+    public string Detail => Templates.FolderPageDetail(Template);
+
+    public string FullDetail => Card.FullDetail;
+
+    /// <summary>Always false once the rule is in this folder.</summary>
+    public bool IsSelected
+    {
+        get => !AddedHere && ticked.Contains(Template.Id);
+        set
+        {
+            if (AddedHere || value == IsSelected)
+            {
+                return;
+            }
+
+            if (value)
+            {
+                ticked.Add(Template.Id);
+            }
+            else
+            {
+                ticked.Remove(Template.Id);
+            }
+
+            OnChanged();
+            OnChanged(nameof(IsChecked));
+            OnChanged(nameof(AccessibleName));
+            changed();
+        }
+    }
+
+    /// <summary>What the tick box shows: ticked when chosen, and also when the rule is already in this folder.</summary>
+    public bool IsChecked
+    {
+        get => AddedHere || IsSelected;
+        set
+        {
+            IsSelected = value;
+            OnChanged();
+        }
+    }
+
+    public string AccessibleName => $"{Template.Title}, {(AddedHere ? "already added here" : IsSelected ? "selected" : "not selected")}";
+
+    internal void Refresh()
+    {
+        OnChanged(nameof(IsSelected));
+        OnChanged(nameof(IsChecked));
+        OnChanged(nameof(AccessibleName));
+    }
 }

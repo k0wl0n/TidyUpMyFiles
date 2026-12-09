@@ -7,6 +7,9 @@ struct RuleEditor: View {
     let folder: WatchedFolder
     @State private var matches: [PreviewItem] = []
     @State private var loadingMatches = false
+    @State private var confirmMakeLive = false
+
+    private var folderName: String { URL(fileURLWithPath: PathTools.expandTilde(folder.path)).lastPathComponent }
 
     var body: some View {
         ScrollView {
@@ -23,6 +26,31 @@ struct RuleEditor: View {
             .padding(20)
         }
         .task(id: rule) { await refreshMatches() }
+        .alert("Make all live?", isPresented: $confirmMakeLive) {
+            Button("Make Live") { model.makeFolderLive(folder.id) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(AppModel.makeAllLiveQuestion(count: folder.previewRuleCount,
+                                              place: PathTools.abbreviate(PathTools.expandTilde(folder.path))))
+        }
+    }
+
+    /// The whole folder can go live from any of its rules, not only from the folder's page.
+    @ViewBuilder
+    private var folderPreviewBar: some View {
+        let count = folder.previewRuleCount
+        if count > 0 {
+            HStack(spacing: 8) {
+                Image(systemName: "eye").foregroundStyle(.secondary)
+                Text(count == 1 ? "1 rule in \(folderName) is in preview" : "\(count) rules in \(folderName) are in preview")
+                Spacer()
+                Button("Make All Live") { confirmMakeLive = true }
+                    .help("Turn every preview rule in this folder live (asks first)")
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.06)))
+        }
     }
 
     private var header: some View {
@@ -45,6 +73,8 @@ struct RuleEditor: View {
                 .help("Preview only lists what would happen; Live acts automatically")
                 Toggle("Continue matching after this rule", isOn: $rule.continueMatching)
             }
+            Text("Changes are saved as you make them.").font(.caption).foregroundStyle(.secondary)
+            folderPreviewBar
             Toggle("Allow replacing existing files (on conflict: overwrite)", isOn: $rule.allowOverwrite)
             if rule.allowOverwrite {
                 Text("Replaced files are moved to the Trash and come back if you undo.")

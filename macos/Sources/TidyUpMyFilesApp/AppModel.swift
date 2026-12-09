@@ -601,6 +601,36 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Adds the ready-made rules to `folderPath`, each in preview mode, as one change.
+    func install(_ templates: [Templates.Template], folderPath: String) {
+        let place = PathTools.abbreviate(PathTools.expandTilde(folderPath))
+        var updated = config
+        let added = Templates.install(templates, into: &updated, folderPath: folderPath)
+        guard added > 0 else {
+            message = "\(place) already has these rules."
+            return
+        }
+        config = updated
+        message = "Added \(Self.rules(added)) to \(place) in preview mode. Use Make All Live when the preview looks right."
+    }
+
+    /// The question asked before a folder's preview rules turn live.
+    static func makeAllLiveQuestion(count: Int, place: String) -> String {
+        "\(rules(count)) will start moving files in \(place). Make \(count == 1 ? "it" : "them") live?"
+    }
+
+    /// Turns the folder entry's enabled preview rules live, as one change.
+    func makeFolderLive(_ folderID: UUID) {
+        guard let index = config.folders.firstIndex(where: { $0.id == folderID }) else { return }
+        var folder = config.folders[index]
+        let changed = folder.makePreviewRulesLive()
+        guard changed > 0 else { return }
+        config.folders[index] = folder
+        message = "Made \(Self.rules(changed)) live in \(PathTools.abbreviate(PathTools.expandTilde(folder.path))). Every step is logged and can be undone."
+    }
+
+    private static func rules(_ count: Int) -> String { count == 1 ? "1 rule" : "\(count) rules" }
+
     func isInstalled(_ template: Templates.Template, folderPath: String) -> Bool {
         Templates.isInstalled(template, in: config, folderPath: folderPath)
     }

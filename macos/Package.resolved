@@ -5,8 +5,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/jpsim/Yams.git",
       "state" : {
-        "revision" : "a27b21e0c81c5bf42049b897a62aaf387e80f279",
-        "version" : "6.2.2"
+        "revision" : "1d2a0fc0889e68c31b993648defa8f4c3af6f149",
+        "version" : "6.4.0"
       }
     }
   ],
